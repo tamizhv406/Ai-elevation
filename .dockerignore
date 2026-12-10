@@ -1,0 +1,9 @@
+**/node_modules
+**/.next
+**/.expo
+**/.venv
+**/__pycache__
+backend/dev.db*
+backend/storage
+**/.env
+*.log

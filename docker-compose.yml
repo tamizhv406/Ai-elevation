@@ -1,0 +1,63 @@
+# Production-like local stack: PostgreSQL, API, background worker and web app.
+#   SECRET_KEY=$(python -c "import secrets;print(secrets.token_urlsafe(48))") docker compose up --build
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: aes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aes}
+      POSTGRES_DB: aes
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aes"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment: &backend-env
+      ENV: production
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY (32+ random characters)}
+      DATABASE_URL: postgresql+psycopg://aes:${POSTGRES_PASSWORD:-aes}@db:5432/aes
+      RUN_INLINE_WORKER: "false"
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:3000"]}
+      STABILITY_API_KEY: ${STABILITY_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-AI Elevation Studio <no-reply@example.com>}
+    volumes: [storage:/data/storage]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    ports: ["8000:8000"]
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.worker"]
+    environment: *backend-env
+    volumes: [storage:/data/storage]
+    depends_on:
+      backend: { condition: service_healthy }
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args: { BACKEND_URL: "http://backend:8000" }
+    environment:
+      BACKEND_URL: http://backend:8000
+    depends_on:
+      backend: { condition: service_healthy }
+    ports: ["3000:3000"]
+
+volumes:
+  pgdata:
+  storage:

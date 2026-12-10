@@ -1,0 +1,9 @@
+line-length = 130
+target-version = "py313"
+
+[lint]
+select = ["E", "F", "B", "I"]
+# B008: FastAPI's `Depends()` / `Query()` defaults are the framework's idiom.
+# B904: HTTP errors are raised deliberately without exception chaining in a few handlers.
+# E501: long lines are allowed in route signatures and data tables.
+ignore = ["B008", "B904", "E501"]

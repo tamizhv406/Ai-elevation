@@ -1,0 +1,338 @@
+// Native 3D viewer: renders the same parametric model / HomeScene v1.0 as the web app with three.js
+// on an expo-gl context. One finger orbits, two fingers pinch-zoom, view presets & layer/floor pills toggle live.
+import {
+  kelvinToHex,
+  type ElevationDesign,
+  type HomeScene,
+  type Material,
+  type StructureGeometry,
+} from "@aes/shared";
+import { GLView, type ExpoWebGLRenderingContext } from "expo-gl";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import * as THREE from "three";
+import { colors } from "@/lib/theme";
+import { buildHomeThreeScene, buildThreeScene, lookup, type BuiltScene } from "./scene-builder";
+
+export type ViewPreset = "perspective" | "front" | "back" | "left" | "right" | "top";
+const PRESETS: { v: ViewPreset; label: string; az: number; polar: number }[] = [
+  { v: "perspective", label: "3D", az: Math.PI * 0.2, polar: Math.PI * 0.38 },
+  { v: "front", label: "Front", az: 0, polar: Math.PI / 2 - 0.02 },
+  { v: "left", label: "Left", az: -Math.PI / 2, polar: Math.PI / 2 - 0.02 },
+  { v: "right", label: "Right", az: Math.PI / 2, polar: Math.PI / 2 - 0.02 },
+  { v: "back", label: "Back", az: Math.PI, polar: Math.PI / 2 - 0.02 },
+  { v: "top", label: "Top", az: 0, polar: 0.05 },
+];
+
+interface Orbit { az: number; polar: number; dist: number }
+
+interface SceneState {
+  scene: THREE.Scene;
+  root: THREE.Group;
+  lights: THREE.Group;
+  ambient: THREE.HemisphereLight;
+  sun: THREE.DirectionalLight;
+  built?: BuiltScene;
+  dispose?: () => void;
+  center: THREE.Vector3;
+  span: number;
+}
+
+/** One finger orbits, two fingers pinch-zoom. Mutates the orbit ref and flags a redraw. */
+function createOrbitResponder(orbit: { current: Orbit }, dirty: { current: boolean }) {
+  let last = { x: 0, y: 0, pinch: 0 };
+  const pinchDist = (t: readonly { pageX: number; pageY: number }[]) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+  return PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: (e) => {
+      const t = e.nativeEvent.touches;
+      last = { x: t[0]?.pageX ?? 0, y: t[0]?.pageY ?? 0, pinch: t.length > 1 ? pinchDist(t) : 0 };
+    },
+    onPanResponderMove: (e) => {
+      const t = e.nativeEvent.touches;
+      const o = orbit.current;
+      if (t.length > 1) {
+        const d = pinchDist(t);
+        if (last.pinch) o.dist = Math.min(200, Math.max(3, o.dist * (last.pinch / d)));
+        last.pinch = d;
+      } else if (t.length === 1) {
+        o.az -= (t[0].pageX - last.x) * 0.008;
+        o.polar = Math.min(Math.PI / 2 - 0.01, Math.max(0.05, o.polar - (t[0].pageY - last.y) * 0.008));
+        last.x = t[0].pageX;
+        last.y = t[0].pageY;
+        last.pinch = 0;
+      }
+      dirty.current = true;
+    },
+  });
+}
+
+/** Minimal canvas shim: three.js only needs size, style and event hooks from the canvas. */
+function canvasFor(gl: ExpoWebGLRenderingContext) {
+  return {
+    width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, clientWidth: gl.drawingBufferWidth, clientHeight: gl.drawingBufferHeight,
+    style: {}, addEventListener: () => {}, removeEventListener: () => {}, getContext: () => gl,
+  } as unknown as HTMLCanvasElement;
+}
+
+export function ModelViewer({
+  geometry,
+  design,
+  materials,
+  homeScene = null,
+  height = 360,
+  night = false,
+  showFacadeToggle = true,
+}: {
+  geometry: StructureGeometry;
+  design: ElevationDesign;
+  materials: Material[];
+  homeScene?: HomeScene | null;
+  height?: number;
+  night?: boolean;
+  showFacadeToggle?: boolean;
+}) {
+  const { width: winW, height: winH } = useWindowDimensions();
+  const isLandscape = winW > winH;
+  const frameHeight = isLandscape ? Math.min(height, Math.max(200, Math.round(winH * 0.56))) : height;
+
+  const [preset, setPreset] = useState<ViewPreset>("perspective");
+  const [showStructure, setShowStructure] = useState(true);
+  const [showFacade, setShowFacade] = useState(showFacadeToggle);
+  const [hiddenFloors, setHiddenFloors] = useState<number[]>([]);
+  const [glError, setGlError] = useState<string | null>(null);
+  const orbit = useRef<Orbit>({ az: PRESETS[0].az, polar: PRESETS[0].polar, dist: 30 });
+  const dirty = useRef(true);
+  const sceneRef = useRef<SceneState | null>(null);
+  const lookupRef = useMemo(() => lookup(materials), [materials]);
+
+  const floorMeta = useMemo(() => {
+    if (homeScene?.floors?.length) {
+      return homeScene.floors.map((fl) => ({
+        index: fl.index,
+        label: `Floor ${fl.index}`,
+        planVerified: fl.index === 0 || Boolean(fl.plan_verified),
+      }));
+    }
+    return geometry.floors.map((fl) => {
+      const hasContent =
+        fl.index === 0
+        || fl.plan_verified !== false
+        || Boolean(fl.footprint_polygon?.length)
+        || geometry.openings.some((o) => o.floor === fl.index)
+        || (geometry.walls ?? []).some((w) => w.floor === fl.index)
+        || geometry.balconies.some((b) => b.floor === fl.index);
+      return {
+        index: fl.index,
+        label: `Floor ${fl.index}`,
+        planVerified: hasContent,
+      };
+    });
+  }, [homeScene, geometry]);
+
+  const unverifiedFloors = useMemo(() => floorMeta.filter((f) => !f.planVerified), [floorMeta]);
+
+  const activeDesign = homeScene?.elevation_design ?? design;
+
+  const buildCurrentScene = (s: SceneState) => {
+    s.dispose?.();
+    s.root.clear();
+    s.lights.clear();
+    const built = homeScene
+      ? buildHomeThreeScene(homeScene, geometry, activeDesign, lookupRef, { hiddenFloors, night })
+      : buildThreeScene(geometry, activeDesign, lookupRef, { hiddenFloors, night });
+    built.structureGroup.visible = showStructure;
+    built.decorationGroup.visible = showFacadeToggle && showFacade;
+    s.root.add(built.group);
+    s.built = built;
+    s.dispose = built.dispose;
+    const b = built.model.bounds;
+    s.center.set((b.min[0] + b.max[0]) / 2, (b.max[1] - b.min[1]) * 0.42, (b.min[2] + b.max[2]) / 2);
+    s.span = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+    orbit.current.dist = s.span * 1.9 + 4;
+    s.ambient.intensity = night ? 0.12 : 0.9;
+    s.sun.intensity = night ? 0.05 : 2.2;
+    s.scene.background = new THREE.Color(night ? "#141a24" : "#eef0f3");
+    if (night) {
+      for (const l of built.model.lights) {
+        const p = new THREE.PointLight(kelvinToHex(l.colorK), l.intensity * 6, 8, 2);
+        p.position.set(...l.position);
+        s.lights.add(p);
+      }
+    }
+    dirty.current = true;
+  };
+
+  // (Re)build the building when geometry, design, HomeScene, night mode, or hiddenFloors change.
+  useEffect(() => {
+    const s = sceneRef.current;
+    if (!s) return;
+    buildCurrentScene(s);
+  }, [geometry, activeDesign, homeScene, night, lookupRef, hiddenFloors]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Layer visibility toggles flip Three.js group visibility directly without rebuilding geometry.
+  useEffect(() => {
+    const s = sceneRef.current;
+    if (!s?.built) return;
+    s.built.structureGroup.visible = showStructure;
+    s.built.decorationGroup.visible = showFacadeToggle && showFacade;
+    dirty.current = true;
+  }, [showStructure, showFacade, showFacadeToggle]);
+
+  // The responder only reads/writes these refs inside touch callbacks, never during render.
+  // eslint-disable-next-line react-hooks/refs
+  const [pan] = useState(() => createOrbitResponder(orbit, dirty));
+
+  function snap(v: ViewPreset) {
+    const p = PRESETS.find((x) => x.v === v)!;
+    orbit.current.az = p.az;
+    orbit.current.polar = p.polar;
+    orbit.current.dist = (sceneRef.current?.span ?? 12) * 1.9 + 4;
+    setPreset(v);
+    dirty.current = true;
+  }
+
+  function toggleFloor(idx: number) {
+    setHiddenFloors((prev) => (prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]));
+  }
+
+  const frame = useRef<number | null>(null);
+  useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); sceneRef.current?.dispose?.(); }, []);
+
+  function onContextCreate(gl: ExpoWebGLRenderingContext) {
+    try {
+      const renderer = new THREE.WebGLRenderer({ canvas: canvasFor(gl), context: gl as unknown as WebGL2RenderingContext, antialias: true });
+      renderer.setPixelRatio(1);
+      renderer.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight, false);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(40, gl.drawingBufferWidth / gl.drawingBufferHeight, 0.1, 1000);
+      const ambient = new THREE.HemisphereLight("#ffffff", "#b9b2a6", 0.9);
+      const sun = new THREE.DirectionalLight("#fff4e5", 2.2);
+      sun.position.set(18, 30, 22);
+      const root = new THREE.Group();
+      const lights = new THREE.Group();
+      const ground = new THREE.Mesh(new THREE.CircleGeometry(80, 48), new THREE.MeshStandardMaterial({ color: "#d9d6cf", roughness: 1 }));
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.01;
+      scene.add(ambient, sun, root, lights, ground);
+      sceneRef.current = { scene, root, lights, ambient, sun, center: new THREE.Vector3(), span: 12 };
+      buildCurrentScene(sceneRef.current);
+
+      const loop = () => {
+        frame.current = requestAnimationFrame(loop);
+        if (!dirty.current) return;
+        dirty.current = false;
+        const s = sceneRef.current!;
+        const o = orbit.current;
+        camera.position.set(
+          s.center.x + o.dist * Math.sin(o.polar) * Math.sin(o.az),
+          s.center.y + o.dist * Math.cos(o.polar),
+          s.center.z + o.dist * Math.sin(o.polar) * Math.cos(o.az),
+        );
+        camera.lookAt(s.center);
+        renderer.render(scene, camera);
+        gl.endFrameEXP();
+      };
+      loop();
+    } catch (e) {
+      setGlError(e instanceof Error ? e.message : "3D rendering is not available on this device");
+    }
+  }
+
+  return (
+    <View>
+      <View style={[st.frame, { height: frameHeight }]} {...pan.panHandlers}>
+        {glError ? (
+          <View style={st.fallback}><Text style={{ color: colors.charcoal500, textAlign: "center" }}>3D view unavailable: {glError}</Text></View>
+        ) : (
+          <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
+        )}
+        {homeScene && (
+          <View style={st.scenePill} pointerEvents="none">
+            <Text style={st.scenePillText}>HomeScene v{homeScene.schema_version}</Text>
+          </View>
+        )}
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.rowScroll}>
+        {PRESETS.map((p) => (
+          <Pressable key={p.v} accessibilityRole="button" accessibilityState={{ selected: preset === p.v }} onPress={() => snap(p.v)} style={[st.pill, preset === p.v && st.pillOn]}>
+            <Text style={[st.pillText, preset === p.v && st.pillTextOn]}>{p.label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      <View style={st.controlsRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Toggle Structure layer"
+          accessibilityState={{ selected: showStructure }}
+          onPress={() => setShowStructure((v) => !v)}
+          style={[st.pill, showStructure && st.layerOn]}
+        >
+          <Text style={[st.pillText, showStructure && st.pillTextOn]}>Structure</Text>
+        </Pressable>
+        {showFacadeToggle && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Toggle Facade Design layer"
+            accessibilityState={{ selected: showFacade }}
+            onPress={() => setShowFacade((v) => !v)}
+            style={[st.pill, showFacade && st.facadeOn]}
+          >
+            <Text style={[st.pillText, showFacade && st.pillTextOn]}>Facade Design</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {floorMeta.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.rowScroll}>
+          {floorMeta.map((fl) => {
+            const visible = fl.planVerified && !hiddenFloors.includes(fl.index);
+            return (
+              <Pressable
+                key={fl.index}
+                disabled={!fl.planVerified}
+                accessibilityRole="button"
+                accessibilityLabel={fl.planVerified ? `${fl.label} visibility` : `${fl.label} unverified`}
+                accessibilityState={{ selected: visible, disabled: !fl.planVerified }}
+                onPress={() => fl.planVerified && toggleFloor(fl.index)}
+                style={[st.pill, visible && st.pillOn, !fl.planVerified && st.pillDisabled]}
+              >
+                <Text style={[st.pillText, visible && st.pillTextOn, !fl.planVerified && st.pillTextDisabled]}>
+                  {fl.planVerified ? fl.label : `${fl.label} · Unverified`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+
+      {unverifiedFloors.length > 0 && (
+        <Text style={st.unverifiedNote}>
+          Plan unverified for {unverifiedFloors.map((f) => f.label).join(", ")} — omitted in 3D instead of fabricated.
+        </Text>
+      )}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  frame: { borderRadius: 16, overflow: "hidden", backgroundColor: colors.mist, borderWidth: 1, borderColor: colors.line },
+  fallback: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20 },
+  scenePill: { position: "absolute", top: 10, left: 10, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.92)", paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: colors.line },
+  scenePillText: { fontSize: 11, fontWeight: "600", color: colors.charcoal },
+  rowScroll: { flexDirection: "row", marginTop: 10, gap: 6, paddingRight: 8 },
+  controlsRow: { flexDirection: "row", flexWrap: "wrap", marginTop: 8, gap: 6 },
+  pill: { minHeight: 36, justifyContent: "center", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  pillOn: { backgroundColor: colors.charcoal, borderColor: colors.charcoal },
+  layerOn: { backgroundColor: colors.charcoal700, borderColor: colors.charcoal700 },
+  facadeOn: { backgroundColor: colors.bronze, borderColor: colors.bronze },
+  pillDisabled: { backgroundColor: colors.beige100, borderColor: colors.warning },
+  pillText: { fontSize: 12, fontWeight: "500", color: colors.charcoal700 },
+  pillTextOn: { color: colors.white },
+  pillTextDisabled: { color: colors.warning },
+  unverifiedNote: { marginTop: 6, fontSize: 11, color: colors.warning },
+});

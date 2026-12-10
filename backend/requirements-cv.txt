@@ -1,0 +1,14 @@
+# Optional neural floor-plan segmentation extras (Milestone R2.1 — ResNet34-UNet / Yytsi/floorplan-to-3d)
+# Keep separated from base requirements.txt because PyTorch / onnxruntime wheels may not yet target Python 3.15 on Windows.
+# Install inside a Python 3.11–3.13 worker environment to enable `neural_unet_torch` or `neural_unet_onnx`:
+#
+#   pip install -r requirements-cv.txt
+#
+# Base application works without these packages using deterministic OpenCV segmentation (`opencv_fallback`).
+
+onnxruntime>=1.19.0
+# Or PyTorch + ResNet34-UNet:
+# torch>=2.2.0
+# torchvision>=0.17.0
+# segmentation-models-pytorch>=0.3.3
+# safetensors>=0.4.3

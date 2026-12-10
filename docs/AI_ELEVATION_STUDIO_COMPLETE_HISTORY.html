@@ -1,0 +1,2247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Elevation Studio — Complete Engineering &amp; Research Chronicle (Phase 1 → R2.3)</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --surface-warm: #ece7df;
+      --surface-soft: #f2efe9;
+      --ink: #232321;
+      --ink-muted: #5d5a53;
+      --ink-subtle: #858076;
+      --border: #ddd6ca;
+      --border-strong: #c8bfb0;
+      --bronze: #a47e53;
+      --bronze-dark: #84623c;
+      --bronze-soft: rgba(164, 126, 83, 0.14);
+      --sage: #2f6b4f;
+      --sage-soft: rgba(47, 107, 79, 0.12);
+      --terracotta: #b44b34;
+      --terracotta-soft: rgba(180, 75, 52, 0.12);
+      --amber: #9e6b1b;
+      --amber-soft: rgba(158, 107, 27, 0.13);
+      --slate: #3b5368;
+      --slate-soft: rgba(59, 83, 104, 0.12);
+      --shadow-sm: 0 1px 3px rgba(35, 35, 33, 0.06);
+      --shadow-md: 0 8px 24px rgba(35, 35, 33, 0.08);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+      --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.58;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--bronze-dark); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 0.1em 0.38em;
+      color: var(--ink);
+      word-break: break-word;
+    }
+
+    /* Sticky Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(246, 244, 239, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--ink);
+      color: var(--surface);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-serif);
+      font-size: 16px;
+      border: 1px solid var(--bronze);
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .nav-links a {
+      padding: 5px 10px;
+      border-radius: 999px;
+      color: var(--ink-muted);
+      border: 1px solid transparent;
+      font-weight: 500;
+    }
+    .nav-links a:hover {
+      color: var(--ink);
+      background: var(--surface-warm);
+      border-color: var(--border);
+      text-decoration: none;
+    }
+
+    /* Main container */
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 28px 24px 80px;
+    }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #232321 0%, #312d27 65%, #463a2c 100%);
+      color: #f6f4ef;
+      border-radius: 18px;
+      padding: 36px;
+      box-shadow: var(--shadow-md);
+      margin-bottom: 26px;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 85% 20%, rgba(164, 126, 83, 0.28), transparent 48%);
+      pointer-events: none;
+    }
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #e3ceb2;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(227, 206, 178, 0.28);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .hero h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.9rem, 3.2vw, 2.75rem);
+      line-height: 1.15;
+      margin: 0 0 12px;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      max-width: 920px;
+      color: #ded8cd;
+      margin: 0 0 22px;
+      font-size: 15px;
+    }
+    .hero-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      position: relative;
+      z-index: 1;
+    }
+    .hero-meta-item {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .hero-meta-item span {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #c9bfae;
+    }
+    .hero-meta-item strong {
+      display: block;
+      font-size: 14px;
+      margin-top: 3px;
+      color: #ffffff;
+    }
+
+    /* Section Headings */
+    .section {
+      margin-top: 42px;
+      scroll-margin-top: 76px;
+    }
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 18px;
+    }
+    .section-header h2 {
+      font-family: var(--font-serif);
+      font-size: 1.55rem;
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+    .section-subtitle {
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-subtle);
+      font-weight: 600;
+    }
+    .kpi-value {
+      font-family: var(--font-serif);
+      font-size: 1.85rem;
+      font-weight: 700;
+      margin: 4px 0;
+      color: var(--ink);
+    }
+    .kpi-detail {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* Cards & Panels */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .badge-sage { background: var(--sage-soft); color: var(--sage); border-color: rgba(47, 107, 79, 0.25); }
+    .badge-bronze { background: var(--bronze-soft); color: var(--bronze-dark); border-color: rgba(164, 126, 83, 0.3); }
+    .badge-terracotta { background: var(--terracotta-soft); color: var(--terracotta); border-color: rgba(180, 75, 52, 0.25); }
+    .badge-amber { background: var(--amber-soft); color: var(--amber); border-color: rgba(158, 107, 27, 0.25); }
+    .badge-slate { background: var(--slate-soft); color: var(--slate); border-color: rgba(59, 83, 104, 0.25); }
+    .badge-ink { background: var(--surface-warm); color: var(--ink); border-color: var(--border-strong); }
+
+    /* Controls Bar */
+    .controls-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .search-box {
+      flex: 1 1 260px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+    }
+    .search-box input {
+      border: none;
+      background: transparent;
+      width: 100%;
+      font-size: 13.5px;
+      color: var(--ink);
+      outline: none;
+    }
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pill-btn {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .pill-btn:hover { border-color: var(--bronze); color: var(--ink); }
+    .pill-btn.active {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+    }
+    .action-btn {
+      background: var(--surface-warm);
+      border: 1px solid var(--border-strong);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+    .action-btn:hover { background: var(--border); }
+
+    /* Timeline Phase Cards */
+    .timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .phase-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--bronze);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      transition: transform 0.12s ease;
+    }
+    .phase-card[data-category="foundation"] { border-left-color: var(--slate); }
+    .phase-card[data-category="structure"] { border-left-color: var(--sage); }
+    .phase-card[data-category="elevation"] { border-left-color: var(--bronze); }
+    .phase-card[data-category="research"] { border-left-color: var(--amber); }
+    .phase-card[data-category="r2"] { border-left-color: #6b4c8c; }
+    .phase-card.hidden { display: none; }
+
+    .phase-head {
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      user-select: none;
+      background: var(--surface);
+    }
+    .phase-head:hover { background: #fbfaf7; }
+    .phase-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1 1 360px;
+    }
+    .phase-time-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--ink-subtle);
+    }
+    .phase-title {
+      font-size: 1.08rem;
+      font-weight: 700;
+      margin: 0;
+      color: var(--ink);
+    }
+    .phase-summary-line {
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      margin: 2px 0 0;
+    }
+    .phase-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .chevron {
+      font-size: 12px;
+      color: var(--ink-subtle);
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      display: grid;
+      place-items: center;
+      transition: transform 0.18s ease;
+    }
+    .phase-card.open .chevron { transform: rotate(180deg); }
+
+    .phase-body {
+      display: none;
+      padding: 0 20px 20px;
+      border-top: 1px solid var(--border);
+      background: #fcfbf9;
+    }
+    .phase-card.open .phase-body { display: block; }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .detail-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 13px 15px;
+    }
+    .detail-box h4 {
+      margin: 0 0 8px;
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--bronze-dark);
+    }
+    .detail-box ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+    .detail-box li { margin-bottom: 4px; }
+    .prompt-quote {
+      margin-top: 14px;
+      padding: 10px 14px;
+      background: var(--surface-warm);
+      border-left: 3px solid var(--ink);
+      border-radius: 0 8px 8px 0;
+      font-size: 12.8px;
+      color: var(--ink);
+    }
+    .prompt-quote strong { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-subtle); display: block; margin-bottom: 2px; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 11px 13px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-warm);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #fbfaf6; }
+
+    /* Diagrams / Flow */
+    .flow-diagram {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 16px;
+      background: var(--surface-soft);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      margin: 14px 0;
+    }
+    .flow-node {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      padding: 10px 13px;
+      min-width: 155px;
+      flex: 1 1 165px;
+      box-shadow: var(--shadow-sm);
+    }
+    .flow-node strong { display: block; font-size: 13px; color: var(--ink); }
+    .flow-node span { display: block; font-size: 11.5px; color: var(--ink-muted); margin-top: 2px; }
+    .flow-arrow { font-weight: 700; color: var(--bronze-dark); font-size: 16px; }
+
+    /* Gallery */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 16px;
+    }
+    .shot-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+    }
+    .shot-card.hidden { display: none; }
+    .shot-thumb {
+      background: #eae5dc;
+      aspect-ratio: 16 / 10;
+      overflow: hidden;
+      cursor: zoom-in;
+      position: relative;
+    }
+    .shot-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.2s ease;
+    }
+    .shot-thumb:hover img { transform: scale(1.03); }
+    .shot-caption {
+      padding: 11px 13px;
+      font-size: 12.5px;
+    }
+    .shot-caption strong { display: block; font-size: 13px; margin-bottom: 3px; }
+    .shot-caption span { color: var(--ink-muted); }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(20, 19, 17, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 24px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-content {
+      max-width: 92vw;
+      max-height: 90vh;
+      background: var(--surface);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+    }
+    .lightbox-content img {
+      max-width: 92vw;
+      max-height: 78vh;
+      object-fit: contain;
+      background: #1a1917;
+    }
+    .lightbox-bar {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      border: 1px solid var(--border);
+      margin: 14px 0;
+      font-size: 13.5px;
+    }
+    .callout-bronze { background: var(--bronze-soft); border-color: rgba(164, 126, 83, 0.35); }
+    .callout-sage { background: var(--sage-soft); border-color: rgba(47, 107, 79, 0.3); }
+    .callout-terracotta { background: var(--terracotta-soft); border-color: rgba(180, 75, 52, 0.3); }
+
+    .svg-chart-wrap {
+      width: 100%;
+      overflow-x: auto;
+      padding: 10px 0 4px;
+    }
+
+    footer {
+      margin-top: 56px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--ink-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    @media print {
+      .topbar, .controls-bar { display: none !important; }
+      .phase-body { display: block !important; }
+      body { background: #ffffff; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">AE</div>
+      <div>
+        <div style="font-size: 15px;">AI Elevation Studio — Complete Session Chronicle</div>
+        <div style="font-size: 11.5px; color: var(--ink-subtle); font-weight: 500;">
+          2026-12-07 &bull; 07:13 IST → 20:24 IST &bull; Core Build → Phase 4.1 → R1/R2 Research → Milestone R2.3
+        </div>
+      </div>
+    </div>
+    <nav class="nav-links" aria-label="Section Navigation">
+      <a href="#overview">Overview</a>
+      <a href="#chart">Test Growth</a>
+      <a href="#chronicle">All 19 Milestones</a>
+      <a href="#architecture">Architecture &amp; DB</a>
+      <a href="#blueprint">Suresh 2-BHK Case Study</a>
+      <a href="#gallery">Screenshots (22)</a>
+      <a href="#research">11 Repos Audit</a>
+      <a href="#bugs">Bugs Fixed</a>
+      <a href="#remaining">Roadmap R2.4–R2.6</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- HERO -->
+  <section class="hero" id="overview">
+    <div class="hero-eyebrow">Verified Engineering &amp; Research Record &bull; Zero Omissions</div>
+    <h1>AI Elevation Studio: From Zero to Verified Parametric 3D Reconstruction</h1>
+    <p>
+      This standalone technical report documents every single milestone, architectural decision, database schema,
+      bug root-cause fix, repository research inspection, live screenshot, and automated test run executed across the entire
+      <strong>AI Elevation Studio</strong> session on <strong>December 7, 2026</strong> (34 user turns, 2,750+ recorded steps)
+      in <code>c:\Users\tamiz\Downloads\elevation</code>.
+    </p>
+    <div class="hero-meta-grid">
+      <div class="hero-meta-item">
+        <span>Active Stack</span>
+        <strong>Next.js 16.5 &bull; React 19 &bull; Three.js &bull; FastAPI &bull; Expo</strong>
+      </div>
+      <div class="hero-meta-item">
+        <span>Current Completed Milestone</span>
+        <strong>R2.3 Parametric Building Geometry Engine</strong>
+      </div>
+      <div class="hero-meta-item">
+        <span>Latest Verified Automated Tests</span>
+        <strong>125 Pytest &bull; 44 Vitest &bull; 34/34 Playwright E2E</strong>
+      </div>
+      <div class="hero-meta-item">
+        <span>Live Services &amp; Demo Password</span>
+        <strong>:3000 Web / :8000 API &bull; Elevation123</strong>
+      </div>
+    </div>
+  </section>
+
+  <!-- KPI GRID (Exact Verified File & Check Counts) -->
+  <section aria-label="Verified Codebase Metrics">
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Backend Modules</div>
+        <div class="kpi-value">50 <span style="font-size: 14px; font-weight: 500; color: var(--ink-subtle);">.py</span></div>
+        <div class="kpi-detail">22 core ORM + 12 Phase 3.1 tables &bull; 2 Alembic migrations &bull; 94+ routes</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Web Frontend</div>
+        <div class="kpi-value">77 <span style="font-size: 14px; font-weight: 500; color: var(--ink-subtle);">files</span></div>
+        <div class="kpi-detail">26 <code>page.tsx</code> routes (29 build routes) &bull; 38 UI/Three components</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Shared 3D Kernel</div>
+        <div class="kpi-value">9 <span style="font-size: 14px; font-weight: 500; color: var(--ink-subtle);">TS libs</span></div>
+        <div class="kpi-detail"><code>model.ts</code>, <code>polygon.ts</code>, <code>home-scene.ts</code>, <code>geometry-engine.ts</code>, <code>textures.ts</code></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Expo Mobile App</div>
+        <div class="kpi-value">19 <span style="font-size: 14px; font-weight: 500; color: var(--ink-subtle);">files</span></div>
+        <div class="kpi-detail">Native Expo Router + <code>expo-gl</code> &bull; 20/20 <code>expo-doctor</code> &bull; 1,541 modules</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Materials &amp; Styles</div>
+        <div class="kpi-value">50 / 8</div>
+        <div class="kpi-detail">50 catalog finishes (10 categories) &bull; 8 elevation styles &bull; 6 diverse archetypes</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Verified Tests (203)</div>
+        <div class="kpi-value" style="color: var(--sage);">203/203</div>
+        <div class="kpi-detail">125 Pytest (12 files) + 44 Vitest (7 files) + 34 E2E (5 specs)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TEST PROGRESSION CHART -->
+  <section class="section" id="chart">
+    <div class="section-header">
+      <h2>1. Automated Quality &amp; Test Growth Across Every Phase</h2>
+      <span class="section-subtitle">Measured post-edit suite totals reported at each verified checkpoint</span>
+    </div>
+    <div class="card">
+      <div class="svg-chart-wrap">
+        <svg viewBox="0 0 1080 280" width="100%" height="260" role="img" aria-label="Test progression across milestones">
+          <defs>
+            <linearGradient id="pyBar" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#2f6b4f" />
+              <stop offset="100%" stop-color="#488a6b" />
+            </linearGradient>
+            <linearGradient id="vtBar" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#a47e53" />
+              <stop offset="100%" stop-color="#c49d70" />
+            </linearGradient>
+          </defs>
+          <!-- Horizontal gridlines (max 140) -->
+          <line x1="60" y1="30" x2="1050" y2="30" stroke="#e8e2d7" stroke-dasharray="4 4" />
+          <line x1="60" y1="75" x2="1050" y2="75" stroke="#e8e2d7" stroke-dasharray="4 4" />
+          <line x1="60" y1="120" x2="1050" y2="120" stroke="#e8e2d7" stroke-dasharray="4 4" />
+          <line x1="60" y1="165" x2="1050" y2="165" stroke="#e8e2d7" stroke-dasharray="4 4" />
+          <line x1="60" y1="210" x2="1050" y2="210" stroke="#c8bfb0" stroke-width="1.5" />
+
+          <text x="48" y="34" font-size="11" fill="#858076" text-anchor="end">130</text>
+          <text x="48" y="79" font-size="11" fill="#858076" text-anchor="end">98</text>
+          <text x="48" y="124" font-size="11" fill="#858076" text-anchor="end">65</text>
+          <text x="48" y="169" font-size="11" fill="#858076" text-anchor="end">32</text>
+          <text x="48" y="214" font-size="11" fill="#858076" text-anchor="end">0</text>
+
+          <!-- Legend -->
+          <rect x="75" y="6" width="12" height="12" rx="3" fill="url(#pyBar)" />
+          <text x="93" y="16" font-size="12" fill="#232321" font-weight="600">Backend Pytest (71 → 125)</text>
+          <rect x="295" y="6" width="12" height="12" rx="3" fill="url(#vtBar)" />
+          <text x="313" y="16" font-size="12" fill="#232321" font-weight="600">Vitest Unit (22 → 44)</text>
+          <circle cx="485" cy="12" r="5" fill="#3b5368" />
+          <text x="496" y="16" font-size="12" fill="#232321" font-weight="600">Playwright E2E (34/34 passing in Final R2.3)</text>
+
+          <!-- 12 Checkpoints: Core, Elev, Collab, P3.0, P3.1, P3.2, P3.3, P3.4, P4.1, R2.1, R2.2, R2.3 -->
+          <!-- x step = 82, start x = 78 -->
+          <g font-size="10.5" font-weight="600" text-anchor="middle">
+            <!-- 1. Core (71, 22, 34) -->
+            <rect x="74" y="112" width="18" height="98" rx="3" fill="url(#pyBar)" />
+            <text x="83" y="107" fill="#2f6b4f">71</text>
+            <rect x="95" y="180" width="18" height="30" rx="3" fill="url(#vtBar)" />
+            <text x="104" y="175" fill="#84623c">22</text>
+            <text x="93" y="229" fill="#5d5a53">Core</text>
+            <text x="93" y="243" fill="#858076" font-size="9.5">07:24</text>
+
+            <!-- 2. 3D+AI (73, 26) -->
+            <rect x="156" y="109" width="18" height="101" rx="3" fill="url(#pyBar)" />
+            <text x="165" y="104" fill="#2f6b4f">73</text>
+            <rect x="177" y="174" width="18" height="36" rx="3" fill="url(#vtBar)" />
+            <text x="186" y="169" fill="#84623c">26</text>
+            <text x="175" y="229" fill="#5d5a53">3D+AI</text>
+            <text x="175" y="243" fill="#858076" font-size="9.5">07:49</text>
+
+            <!-- 3. Collab (74, 26) -->
+            <rect x="238" y="108" width="18" height="102" rx="3" fill="url(#pyBar)" />
+            <text x="247" y="103" fill="#2f6b4f">74</text>
+            <rect x="259" y="174" width="18" height="36" rx="3" fill="url(#vtBar)" />
+            <text x="268" y="169" fill="#84623c">26</text>
+            <text x="257" y="229" fill="#5d5a53">Collab</text>
+            <text x="257" y="243" fill="#858076" font-size="9.5">07:52</text>
+
+            <!-- 4. P3.0 (78, 28) -->
+            <rect x="320" y="102" width="18" height="108" rx="3" fill="url(#pyBar)" />
+            <text x="329" y="97" fill="#2f6b4f">78</text>
+            <rect x="341" y="171" width="18" height="39" rx="3" fill="url(#vtBar)" />
+            <text x="350" y="166" fill="#84623c">28</text>
+            <text x="339" y="229" fill="#5d5a53">Phase 3.0</text>
+            <text x="339" y="243" fill="#858076" font-size="9.5">08:50</text>
+
+            <!-- 5. P3.1 (82, 29) -->
+            <rect x="402" y="97" width="18" height="113" rx="3" fill="url(#pyBar)" />
+            <text x="411" y="92" fill="#2f6b4f">82</text>
+            <rect x="423" y="170" width="18" height="40" rx="3" fill="url(#vtBar)" />
+            <text x="432" y="165" fill="#84623c">29</text>
+            <text x="421" y="229" fill="#5d5a53">Phase 3.1</text>
+            <text x="421" y="243" fill="#858076" font-size="9.5">09:27</text>
+
+            <!-- 6. P3.2 (83, 30) -->
+            <rect x="484" y="95" width="18" height="115" rx="3" fill="url(#pyBar)" />
+            <text x="493" y="90" fill="#2f6b4f">83</text>
+            <rect x="505" y="168" width="18" height="42" rx="3" fill="url(#vtBar)" />
+            <text x="514" y="163" fill="#84623c">30</text>
+            <text x="503" y="229" fill="#5d5a53">Phase 3.2</text>
+            <text x="503" y="243" fill="#858076" font-size="9.5">10:09</text>
+
+            <!-- 7. P3.3 (84, 31) -->
+            <rect x="566" y="94" width="18" height="116" rx="3" fill="url(#pyBar)" />
+            <text x="575" y="89" fill="#2f6b4f">84</text>
+            <rect x="587" y="167" width="18" height="43" rx="3" fill="url(#vtBar)" />
+            <text x="596" y="162" fill="#84623c">31</text>
+            <text x="585" y="229" fill="#5d5a53">Phase 3.3</text>
+            <text x="585" y="243" fill="#858076" font-size="9.5">10:57</text>
+
+            <!-- 8. P3.4 (85, 26 shared noted) -->
+            <rect x="648" y="92" width="18" height="118" rx="3" fill="url(#pyBar)" />
+            <text x="657" y="87" fill="#2f6b4f">85</text>
+            <rect x="669" y="174" width="18" height="36" rx="3" fill="url(#vtBar)" />
+            <text x="678" y="169" fill="#84623c">26*</text>
+            <text x="667" y="229" fill="#5d5a53">Phase 3.4</text>
+            <text x="667" y="243" fill="#858076" font-size="9.5">11:34</text>
+
+            <!-- 9. P4.1 (108, 28, 34) -->
+            <rect x="730" y="61" width="18" height="149" rx="3" fill="url(#pyBar)" />
+            <text x="739" y="56" fill="#2f6b4f">108</text>
+            <rect x="751" y="171" width="18" height="39" rx="3" fill="url(#vtBar)" />
+            <text x="760" y="166" fill="#84623c">28</text>
+            <text x="749" y="229" fill="#5d5a53">Phase 4.1</text>
+            <text x="749" y="243" fill="#858076" font-size="9.5">18:35</text>
+
+            <!-- 10. R2.1 (115, 28, 34) -->
+            <rect x="812" y="51" width="18" height="159" rx="3" fill="url(#pyBar)" />
+            <text x="821" y="46" fill="#2f6b4f">115</text>
+            <rect x="833" y="171" width="18" height="39" rx="3" fill="url(#vtBar)" />
+            <text x="842" y="166" fill="#84623c">28</text>
+            <text x="831" y="229" fill="#5d5a53">R2.1 Seg</text>
+            <text x="831" y="243" fill="#858076" font-size="9.5">19:09</text>
+
+            <!-- 11. R2.2 (122, 39, 34) -->
+            <rect x="894" y="41" width="18" height="169" rx="3" fill="url(#pyBar)" />
+            <text x="903" y="36" fill="#2f6b4f">122</text>
+            <rect x="915" y="156" width="18" height="54" rx="3" fill="url(#vtBar)" />
+            <text x="924" y="151" fill="#84623c">39</text>
+            <text x="913" y="229" fill="#5d5a53">R2.2 Scene</text>
+            <text x="913" y="243" fill="#858076" font-size="9.5">19:55</text>
+
+            <!-- 12. R2.3 (125, 44, 34) -->
+            <rect x="976" y="37" width="18" height="173" rx="3" fill="url(#pyBar)" />
+            <text x="985" y="32" fill="#2f6b4f">125</text>
+            <rect x="997" y="149" width="18" height="61" rx="3" fill="url(#vtBar)" />
+            <text x="1006" y="144" fill="#84623c">44</text>
+            <text x="995" y="229" fill="#5d5a53">R2.3 Param</text>
+            <text x="995" y="243" fill="#858076" font-size="9.5">20:24</text>
+          </g>
+        </svg>
+      </div>
+      <div style="font-size: 12px; color: var(--ink-subtle); margin-top: 6px;">
+        * Note: At Phase 3.4 (11:34 IST), Vitest output ran the 26 shared workspace assertions reported in that turn; in Phase 4.1 through R2.3, full multi-workspace Vitest runs expanded from 28 → 39 → 44 across all 7 Vitest files alongside 125 Pytest and 34/34 Playwright E2E tests.
+      </div>
+    </div>
+  </section>
+
+  <!-- CHRONOLOGICAL MILESTONE CHRONICLE -->
+  <section class="section" id="chronicle">
+    <div class="section-header">
+      <h2>2. Complete Chronological Build &amp; Research Chronicle (All 19 Milestones)</h2>
+      <span class="section-subtitle">Click any milestone header to inspect exact files, algorithms, bugs fixed, and verification outputs</span>
+    </div>
+
+    <div class="controls-bar">
+      <div class="search-box">
+        <span style="color: var(--ink-subtle); font-size: 13px;">&#128269;</span>
+        <input type="text" id="phaseSearch" placeholder="Search milestones, file paths, APIs, bugs, algorithms (e.g. Suresh, GLB, HoughLinesP, HomeScene)..." />
+      </div>
+      <div class="pill-group" role="group" aria-label="Category filter">
+        <button class="pill-btn active" data-filter="all">All (19)</button>
+        <button class="pill-btn" data-filter="foundation">Core Platform (8)</button>
+        <button class="pill-btn" data-filter="structure">Structure 3.0–3.4 (5)</button>
+        <button class="pill-btn" data-filter="elevation">Elevation 4.0–4.1 (2)</button>
+        <button class="pill-btn" data-filter="research">Research R1–R2 (1)</button>
+        <button class="pill-btn" data-filter="r2">R2.1–R2.3 (3)</button>
+      </div>
+      <div style="display: flex; gap: 6px;">
+        <button class="action-btn" id="expandAllBtn">Expand All</button>
+        <button class="action-btn" id="collapseAllBtn">Collapse All</button>
+      </div>
+    </div>
+
+    <div class="timeline" id="timelineList">
+
+      <!-- 1. Frontend Foundation -->
+      <article class="phase-card open" data-category="foundation">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-slate">Foundation &bull; Step 1</span>
+              <span>07:13 IST (Turn 0)</span>
+            </div>
+            <h3 class="phase-title">1. Web Frontend Architecture, Design System &amp; 26 Routes (Next.js 16.5 / React 19)</h3>
+            <p class="phase-summary-line">Warm architectural studio UI tokens, reusable primitives, full route tree, Three.js material warning cleanup, and first green Playwright suite.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">22 Vitest &bull; 34/34 E2E &bull; 29 Build Routes</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Design System &amp; UI Primitives</h4>
+              <ul>
+                <li>Configured typography (<code>Inter</code> + <code>Fraunces</code>) and Warm Minimal palette (<code>charcoal</code>, <code>warm</code>, <code>mist</code>, <code>beige</code>, <code>bronze</code>) in <code>apps/web/src/app/globals.css</code>.</li>
+                <li>Implemented reusable UI primitives in <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/ui/index.tsx">ui/index.tsx</a>, persistent shell in <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/layout/app-shell.tsx">app-shell.tsx</a>, and project tabs in <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/project/project-layout.tsx">project-layout.tsx</a>.</li>
+                <li>Cleaned up Three.js <code>map: undefined</code> shader warning in <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/three/scene-builder.ts">scene-builder.ts</a>.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Route Coverage &amp; Verification</h4>
+              <ul>
+                <li>Built 26 interactive pages across auth (<code>/login</code>, <code>/register</code>, <code>/forgot-password</code>, <code>/reset-password</code>, <code>/verify-email</code>), designer workspace (<code>/dashboard</code>, <code>/projects</code>, <code>/inputs</code>, <code>/structure</code>, <code>/elevations/[eid]</code>, <code>/compare</code>, <code>/presentation</code>, <code>/activity</code>, <code>/discussion</code>), materials, customers, notifications, settings, support, and admin.</li>
+                <li>Verification: <code>tsc --noEmit</code> clean, <code>eslint</code> clean, <code>22</code> Vitest passed, <code>29</code> Next.js routes compiled, <code>34/34</code> Playwright E2E passed.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 2. FastAPI Backend & DB -->
+      <article class="phase-card" data-category="foundation">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-slate">Foundation &bull; Step 2</span>
+              <span>07:24 IST (Turn 114)</span>
+            </div>
+            <h3 class="phase-title">2. FastAPI Backend, 22 SQLAlchemy Models, Alembic Schema &amp; Demo Seed</h3>
+            <p class="phase-summary-line">Relational persistence layer, initial PostgreSQL/SQLite schema, demo accounts + 41 seeded materials, and 94 API endpoints wired via Next rewrite proxy.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">71 Pytest &bull; 94 Routes &bull; alembic clean</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>22 ORM Models &amp; Schema Conventions</h4>
+              <ul>
+                <li>Defined in <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/models/__init__.py">backend/app/models/__init__.py</a> using <code>UTCDateTime</code>, <code>SoftDeleteMixin</code>, and UUID primary keys.</li>
+                <li>Entities: <code>Role</code>, <code>User</code>, <code>AuthToken</code>, <code>Plan</code>, <code>Subscription</code>, <code>Customer</code>, <code>Project</code>, <code>BuildingInput</code>, <code>BuildingStructure</code>, <code>StructureVersion</code>, <code>BuildingMeasurement</code>, <code>Material</code>, <code>Elevation</code>, <code>ElevationVersion</code>, <code>DesignChange</code>, <code>Favorite</code>, <code>Comment</code>, <code>Approval</code>, <code>Notification</code>, <code>GenerationJob</code>, <code>ActivityLog</code>, <code>IssueReport</code>.</li>
+                <li>Migration: <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/alembic/versions/0001_initial_schema.py">0001_initial_schema.py</a> (460 lines PostgreSQL DDL; <code>alembic check</code> clean).</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>API Proxy &amp; Demo Seeding</h4>
+              <ul>
+                <li>Configured <code>seed.py --demo</code> creating <code>admin@demo.example.com</code>, <code>designer@demo.example.com</code>, <code>customer@demo.example.com</code> (password: <code>Elevation123</code>) and 41 starter materials.</li>
+                <li>Wired Next.js <code>/api/*</code> rewrite proxy to FastAPI backend across 12 route modules (<code>auth</code>, <code>projects</code>, <code>uploads</code>, <code>structures</code>, <code>elevations</code>, <code>materials</code>, <code>customers</code>, <code>collaboration</code>, <code>exports</code>, <code>jobs</code>, <code>admin</code>).</li>
+                <li>Verification: <code>71</code> Pytest tests passing.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 3. Building Input Studio & Mobbin -->
+      <article class="phase-card" data-category="foundation">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-slate">Foundation &bull; Step 3</span>
+              <span>07:26 &amp; 07:42 IST (Turns 160, 175, 194)</span>
+            </div>
+            <h3 class="phase-title">3. Building Input Studio, Upload Security &amp; Mobbin Design Plugin</h3>
+            <p class="phase-summary-line">SHA-256 atomic file storage, CAD rejection guards, background analysis workers, detection overlays, and Mobbin UI research plugin installation.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-ink">50 MB Upload Limit &bull; SHA-256 &bull; 403 Customer Guard</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Upload &amp; Analysis Pipeline</h4>
+              <ul>
+                <li>UI &amp; routes: <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/project/inputs.tsx">inputs.tsx</a>, <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/api/routes/uploads.py">uploads.py</a>, <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/services/storage.py">storage.py</a>.</li>
+                <li>Accepts <code>.pdf</code>, <code>.jpg</code>, <code>.png</code>, <code>.glb</code>, <code>.gltf</code>, <code>.obj</code>, <code>.stl</code> (<code>MAX_UPLOAD_MB=50</code>, <code>MAX_IMAGE_MB=20</code>); explicitly rejects proprietary CAD (<code>.dwg</code>, <code>.dxf</code>, <code>.ifc</code>, <code>.skp</code>, <code>.rvt</code>).</li>
+                <li>Atomic SHA-256 writes under <code>STORAGE_DIR/files</code>, strict customer <code>403</code> access isolation, background worker job tracking, initial OpenCV floorplan/photo/3D extractors, and 2D detection overlays.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Plugin Setup (Turn 175)</h4>
+              <ul>
+                <li>Installed <strong>Mobbin</strong> plugin (<code>antigravity-plugins-partners/plugin/mobbin</code>) alongside design workflow skills for UI pattern research.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 4. Interactive 3D Engine -->
+      <article class="phase-card" data-category="foundation">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-slate">Foundation &bull; Step 4</span>
+              <span>07:43 IST (Turn 206)</span>
+            </div>
+            <h3 class="phase-title">4. Interactive Three.js Building Engine &amp; Multi-Format Model Importer</h3>
+            <p class="phase-summary-line">Parametric CSG wall cutouts, slabs, balconies, 4 roof archetypes, 3D dimension labels, ErrorBoundary, and GLTF/OBJ/STL loader.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">26 Vitest (4 loader tests)</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>3D Model Builder &amp; Shared Viewer Primitives</h4>
+              <ul>
+                <li><a href="file:///c:/Users/tamiz/Downloads/elevation/packages/shared/src/model.ts">model.ts</a>: implemented <code>subtractRects</code> wall opening cutouts, plinth base, inter-floor slabs, balcony railings, flat/gable/hip/shed roof builders, and <code>checkDesign</code> validation.</li>
+                <li><a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/three/building-viewer.tsx">building-viewer.tsx</a> &amp; <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/three/viewer-shared.tsx">viewer-shared.tsx</a>: canvas-sprite <code>Dimension</code> &amp; <code>TextLabel</code> overlays plus <code>CanvasErrorBoundary</code>.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Imported 3D Mesh Support</h4>
+              <ul>
+                <li><a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/three/model-loader.ts">model-loader.ts</a> &amp; <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/three/imported-model-viewer.tsx">imported-model-viewer.tsx</a>: <code>GLTFLoader</code>, <code>OBJLoader</code>, and <code>STLLoader</code> with automatic <code>+Z → +Y</code> up-axis conversion and mm/cm scaling heuristic.</li>
+                <li>Added 4 unit tests in <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/three/model-loader.test.ts">model-loader.test.ts</a> bringing Vitest total to <code>26</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 5. AI Elevation Generator -->
+      <article class="phase-card" data-category="foundation">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-slate">Foundation &bull; Step 5</span>
+              <span>07:49 IST (Turn 249)</span>
+            </div>
+            <h3 class="phase-title">5. AI Elevation Generator, Structure Guards &amp; Stability AI Control Spec</h3>
+            <p class="phase-summary-line">Confirmed-structure enforcement (409), opening clear-strip protection, 8 architectural styles across 11 facade zones, and pipeline documentation.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">73 Pytest &bull; 8 Styles &bull; 11 Zones</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Generation Rules &amp; Styles</h4>
+              <ul>
+                <li><a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/services/elevation_engine.py">elevation_engine.py</a> &amp; <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/services/image_provider.py">image_provider.py</a>: enforces confirmed structure before generation (<code>409 structure_not_confirmed</code>).</li>
+                <li>Uses <code>free_strips</code> protection so decorative elements never occlude doors/windows.</li>
+                <li>Supports 8 styles (<code>modern</code>, <code>contemporary</code>, <code>minimalist</code>, <code>traditional_indian</code>, <code>luxury</code>, <code>budget_friendly</code>, <code>modern_traditional</code>, <code>premium_villa</code>) mapped across 11 facade zones.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Cost Model &amp; Resilience Tests</h4>
+              <ul>
+                <li>Authored <a href="file:///c:/Users/tamiz/Downloads/elevation/docs/AI_PIPELINE.md">docs/AI_PIPELINE.md</a> detailing Stability AI <em>Control: Structure</em> integration and cost model (<code>$0</code> deterministic mode vs <code>~$0.05/img</code> external API).</li>
+                <li>Verified mocked provider retry/failure handling; Pytest suite grew to <code>73</code> passing tests.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 6. Material Studio & Elevation 3D Workspace -->
+      <article class="phase-card" data-category="foundation">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-slate">Foundation &bull; Step 6</span>
+              <span>07:51 IST (Turn 275)</span>
+            </div>
+            <h3 class="phase-title">6. Material Studio (Procedural PBR Textures) &amp; Interactive 3D Workspace</h3>
+            <p class="phase-summary-line">41-material catalog across 10 categories, procedural TextureSwatch engine (12 algorithms), Undo/Redo history, version diffing, and side-by-side compare.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-ink">41 Materials &bull; Ctrl+Z History &bull; 1x/3x PNG</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Procedural Textures &amp; Catalog</h4>
+              <ul>
+                <li><a href="file:///c:/Users/tamiz/Downloads/elevation/packages/shared/src/textures.ts">textures.ts</a> (<code>TextureSwatch</code>): generates procedural PBR maps for <code>plaster</code>, <code>stone</code>, <code>stacked_stone</code>, <code>wood</code>, <code>wood_slat</code>, <code>brick</code>, <code>concrete</code>, <code>tile</code>, <code>roof_tile</code>, <code>standing_seam</code>, <code>jaali</code>, and <code>marble</code>.</li>
+                <li><a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/account/materials.tsx">materials.tsx</a>: browse &amp; filter 41 starter materials across 10 architectural finish categories.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Elevation 3D Editor &amp; Versioning</h4>
+              <ul>
+                <li><a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/elevation/workspace.tsx">workspace.tsx</a>: edit all 11 zones, <code>useHistory</code> (Ctrl+Z undo/redo), <code>1×</code>/<code>3×</code> high-res PNG capture, <code>ElevationVersion</code> + <code>DesignChange</code> diffs, and non-destructive structure-version <code>rebase</code>.</li>
+                <li><a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/elevation/compare.tsx">compare.tsx</a> &amp; <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/elevation/gallery.tsx">gallery.tsx</a>: concept gallery, favorites, and multi-view comparison.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 7. Customer Collaboration -->
+      <article class="phase-card" data-category="foundation">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-slate">Foundation &bull; Step 7</span>
+              <span>07:52 IST (Turn 281)</span>
+            </div>
+            <h3 class="phase-title">7. Customer Portal, Cross-Tenant Isolation &amp; Approval Workflow</h3>
+            <p class="phase-summary-line">Client invitations, shared project/elevation controls, strict 404/403 isolation, modification-request resolution, PDF export, and notification feed.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">74 Pytest &bull; 18/18 Collab E2E</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Security &amp; Isolation</h4>
+              <ul>
+                <li>Portal invite route (<code>/customers/{id}/invite</code>) and selective sharing timestamps (<code>shared_with_customer_at</code>, <code>shared_at</code>).</li>
+                <li>Verified cross-customer isolation (<code>test_cross_customer_isolation</code> returning <code>404</code>) and strict <code>403</code> guards blocking customers from designer endpoints.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Review Loop &amp; Reporting</h4>
+              <ul>
+                <li>Comment resolution lifecycle: customer <code>modification_request</code> → designer <code>resolves_comment_id</code> → client approval with single-approval <code>409</code> guard.</li>
+                <li>Includes ReportLab PDF summary export (<a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/services/export_pdf.py">export_pdf.py</a>), notifications, and filtered activity logs.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 8. Expo Mobile, Docker & Launch -->
+      <article class="phase-card" data-category="foundation">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-slate">Foundation &bull; Step 8</span>
+              <span>07:54–08:07 IST (Turns 294–373)</span>
+            </div>
+            <h3 class="phase-title">8. Native Expo Mobile App (expo-gl), Docker Packaging &amp; Launch Verification</h3>
+            <p class="phase-summary-line">Native iOS/Android Expo Router client (zero WebView), Three.js GL viewport, Docker Compose stack, documentation suite, and live smoke tests.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">20/20 expo-doctor &bull; 1,541 Android Modules</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Native Mobile Client</h4>
+              <ul>
+                <li>Built native app under <code>apps/mobile/src/</code> with native <code>expo-gl</code> 3D rendering (<code>model-viewer.tsx</code> + <code>scene-builder.ts</code>, zero WebView wrapper).</li>
+                <li>Passed <code>20/20</code> <code>expo-doctor</code> checks and compiled a <code>1,541</code>-module Android bundle cleanly.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Deployment &amp; System Docs</h4>
+              <ul>
+                <li>Created <a href="file:///c:/Users/tamiz/Downloads/elevation/docker-compose.yml">docker-compose.yml</a> and full docs suite (<code>ARCHITECTURE.md</code>, <code>API_DESIGN.md</code>, <code>DATABASE_DESIGN.md</code>, <code>DEPLOYMENT.md</code>, <code>SECURITY.md</code>, <code>PROJECT_PLAN.md</code>, <code>DEVELOPMENT_STATUS.md</code>).</li>
+                <li>Ran first full live stack verification (<code>GET /login → 200</code>, <code>41</code> seeded materials verified).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 9. Phase 3.0 -->
+      <article class="phase-card" data-category="structure">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-sage">Phase 3.0</span>
+              <span>08:33–08:50 IST (Turn 375)</span>
+            </div>
+            <h3 class="phase-title">9. Phase 3.0 — Extended Structural Elements, 6-View Camera Bar &amp; OpenCV v2</h3>
+            <p class="phase-summary-line">Added Pillar, Porch, and external Staircase geometry with headroom, v2 photo/floorplan extractors, and 6 orthographic/perspective views.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">78 Pytest &bull; 28 Vitest</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>New Architectural Primitives</h4>
+              <ul>
+                <li>Added <code>Pillar</code> (square/round profiles with base plinth &amp; cap), <code>Porch</code> (plinth + entry steps + flat or sloped canopy + support pillars), and external <code>Staircase</code> with headroom clearance across <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/schemas/geometry.py">geometry.py</a>, <a href="file:///c:/Users/tamiz/Downloads/elevation/packages/shared/src/types.ts">types.ts</a>, and <a href="file:///c:/Users/tamiz/Downloads/elevation/packages/shared/src/model.ts">model.ts</a>.</li>
+                <li>Protected porch/pillar clearances via <code>free_strips</code> in elevation engine.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Viewer &amp; CV v2</h4>
+              <ul>
+                <li>Implemented 6-view camera toolbar (<code>3D</code>, <code>Front</code>, <code>Rear</code>, <code>Left</code>, <code>Right</code>, <code>Top</code>).</li>
+                <li>Upgraded extractors to <code>opencv_photo_v2</code> &amp; <code>opencv_floorplan_v2</code>; tests reached <code>78</code> Pytest &amp; <code>28</code> Vitest.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 10. Phase 3.1 -->
+      <article class="phase-card" data-category="structure">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-sage">Phase 3.1</span>
+              <span>09:27 IST (Turn 527)</span>
+            </div>
+            <h3 class="phase-title">10. Phase 3.1 — Normalized 12-Table BIM Entities, OpenCV v3 &amp; Ear-Clipping Extruder</h3>
+            <p class="phase-summary-line">12 normalized structural ORM tables, multi-page PDF + CLAHE + HoughLinesP + pypdfium2 calibration, hole-bridged polygon extrusion, and SVG workbench.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">82 Pytest &bull; 29 Vitest</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Normalized Database Schema (Migration #2)</h4>
+              <ul>
+                <li>Created <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/alembic/versions/f46e41ef804f_phase31_structure_entities.py">f46e41ef804f_phase31_structure_entities.py</a> adding <strong>12 normalized ORM tables</strong>: <code>FloorPlan</code>, <code>BuildingPhotograph</code>, <code>ScaleCalibration</code>, <code>StructureAnalysis</code>, <code>StructureValidation</code>, <code>Floor</code>, <code>FootprintPolygon</code>, <code>Wall</code>, <code>Opening</code>, <code>Column</code>, <code>Balcony</code>, <code>Staircase</code>.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Computer Vision v3 &amp; Polygon Geometry</h4>
+              <ul>
+                <li><code>opencv_floorplan_v3</code>: multi-page PDF support, deskew, CLAHE contrast normalization, <code>RETR_CCOMP</code> concave/courtyard contours, <code>HoughLinesP</code> interior walls, <code>pypdfium2</code> text extraction calibration, Two-Point &amp; <code>1:50</code>/<code>1:100</code>/<code>1:200</code> scaling.</li>
+                <li><code>opencv_photo_v3</code>: added <code>_rectify_perspective</code> homography warping.</li>
+                <li><a href="file:///c:/Users/tamiz/Downloads/elevation/packages/shared/src/polygon.ts">polygon.ts</a>: hole-bridged ear-clipping <code>triangulatePolygon</code> &amp; <code>extrudePolygonPrism</code>.</li>
+                <li>Built interactive SVG <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/project/floorplan-workbench.tsx">floorplan-workbench.tsx</a> (<code>m</code>/<code>cm</code>/<code>mm</code> units, <code>±0.02 m</code> tolerance).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 11. Phase 3.2 -->
+      <article class="phase-card" data-category="structure">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-sage">Phase 3.2</span>
+              <span>10:09 IST (Turn 762)</span>
+            </div>
+            <h3 class="phase-title">11. Phase 3.2 — Interactive CAD Structure Workspace, Non-Destructive Restore &amp; 3D Debug Overlays</h3>
+            <p class="phase-summary-line">CAD trace modes (Draw Wall / Add Opening / Rect-L-U), strict incomplete-dimension guards, preliminary opt-in, and Split Floors / Wireframe toggles.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">83 Pytest &bull; 30 Vitest &bull; 3 Screenshots</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Interactive CAD &amp; Lifecycle Safety</h4>
+              <ul>
+                <li>Replaced static structure review cards with CAD <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/project/floorplan-workbench.tsx">FloorplanWorkbench</a> featuring metric grid fallback, Draw Wall, Add Opening, and Rect / L-shape / U-shape trace presets.</li>
+                <li>Implemented non-destructive version rollback (<code>restore/{version_id}</code>) and strict <code>incomplete_dimensions</code> (<code>400</code>) check with explicit <code>accept_preliminary</code> override.</li>
+                <li>Fixed async worker crash when <code>allow_preliminary</code> was omitted on background elevation jobs.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>5-Section Workspace &amp; 3D View Controls</h4>
+              <ul>
+                <li>Organized Structure workspace into 5 clear sections with a 6-chip readiness checklist.</li>
+                <li>Added <code>Split floors</code> (<code>explodeFloors</code>), <code>Wireframe</code> overlay, and <code>Structural elements</code> (<code>showStructural</code>) toggles in 3D viewer.</li>
+                <li>Verified visually via <code>structure-workspace-tamizh.png</code>, <code>desktop.png</code>, and <code>3d.png</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 12. Phase 3.3 -->
+      <article class="phase-card" data-category="structure">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-sage">Phase 3.3</span>
+              <span>10:57 IST (Turn 1036)</span>
+            </div>
+            <h3 class="phase-title">12. Phase 3.3 — Titleblock Cleanup, All-4-Facade Opening Scanner, Staircases &amp; 2D↔3D Linking</h3>
+            <p class="phase-summary-line">Fixed Suresh titleblock corner spike (443×657 px, aspect 1.4831), scanned 10 openings across all 4 facades, added L/U staircases, and synced 2D↔3D selection.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">84 Pytest &bull; 31 Vitest</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>CV Reconstruction Accuracy Fixes</h4>
+              <ul>
+                <li>Fixed border/titleblock capture creating a triangle spike on Suresh PDF (clean <code>443×657 px</code> plan crop, aspect ratio <code>1.4831</code>).</li>
+                <li>Upgraded opening detector to scan all 4 facades (<code>_scan_opening_band</code>) with glazed window cutouts (detecting <code>10</code> openings on <code>tamizh</code> v5).</li>
+                <li>Added periodic <code>HoughLinesP</code> staircase tread detector supporting <code>straight</code>, <code>l_shaped</code>, and <code>u_shaped</code> internal &amp; external stairs, rectangular/aligned columns, and recessed vs projected balconies.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Priority Hierarchy &amp; Bidirectional Sync</h4>
+              <ul>
+                <li>Wired bidirectional 2D↔3D selection via <code>selectedEntityId</code> across workbench and Three.js scene.</li>
+                <li>Enforced strict rule: building photographs NEVER override confirmed floor-plan dimensions; audited and purged deleted-photo artifacts on project <code>tamizh</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 13. Phase 3.4 -->
+      <article class="phase-card" data-category="structure">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-sage">Phase 3.4</span>
+              <span>11:34 IST (Turn 1228)</span>
+            </div>
+            <h3 class="phase-title">13. Phase 3.4 — Original Suresh 2-BHK Blueprint Reconciliation &amp; Truth-in-Geometry</h3>
+            <p class="phase-summary-line">Reset from plan fix, Site (6.096×9.144 m) vs Building separation, terracotta double-line wall chaining (12 axes), 9 doors / 9 windows, and removal of fake Floor 1 shell.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">85 Pytest &bull; 9/9 Doors &bull; 9/9 Windows</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Major Fixes on Real Suresh PDF</h4>
+              <ul>
+                <li>Fixed stale <code>10×12 m</code> default carry-over by adding <code>Reset from plan</code> (<code>preserve_manual_edits=false</code>).</li>
+                <li>Separated <strong>Site Bounds</strong> (<code>20'×30'</code> = <code>6.096×9.144 m</code>) from detected Building Footprint while surfacing A4 <code>1:100</code> autofit delta (<code>8.22×12.20 m</code>).</li>
+                <li>Added SHA-256 input file deduplication and terracotta double-line inner-edge stripping + wall chaining (yielding <code>12</code> clean wall axes from <code>28</code> raw CAD segments across <code>~9</code> rooms).</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>No Invented Floors or Heights</h4>
+              <ul>
+                <li>Detected <code>9/9</code> hinged doors with <code>swing_direction</code> and <code>9/9</code> windows flagged with <code>height_known=False</code> rather than inventing unverified sill heights.</li>
+                <li>Enforced <code>Floor.plan_verified=False</code> so unverified upper floors do not render a fake Floor 1 structural shell (true height <code>3.55 m</code> vs fake <code>6.65 m</code>).</li>
+                <li>Added the live <strong>Blueprint-to-3D Validation</strong> audit table in the Structure workspace.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 14. Phase 4.0 -->
+      <article class="phase-card" data-category="elevation">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-bronze">Phase 4.0</span>
+              <span>16:48–18:14 IST (Turns 1540, 1897, 1904)</span>
+            </div>
+            <h3 class="phase-title">14. Phase 4.0 — Six-Concept Multi-Elevation Generator &amp; 50-Material Catalog</h3>
+            <p class="phase-summary-line">Catalog expanded from 41 → 50 architectural finishes, per-facade zone overrides, 14 ElementTypes with rotation/color, and multi-concept PDF matrix export.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-bronze">50 Materials &bull; 14 ElementTypes &bull; 6 Concepts</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Catalog &amp; Parametric Decor Expansion</h4>
+              <ul>
+                <li>Expanded <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/services/catalog.py">catalog.py</a> to <strong>50 materials</strong> adding <code>fluted</code> panels, <code>ashlar</code> stone, <code>louvers</code>, <code>frosted glass</code>, <code>brushed aluminium</code>, and perforated <code>jaali</code> screens.</li>
+                <li>Added <code>facade_zones</code> for independent Front/Rear/Left/Right material overrides and expanded facade grammar to <code>14</code> <code>ElementType</code>s with <code>rotation_deg</code> &amp; custom <code>color</code>.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Multi-Concept Generation &amp; Review</h4>
+              <ul>
+                <li>Generated 6 distinct elevation concepts on <code>tamizh</code> <code>v10</code> with side-by-side comparison PDF matrix export.</li>
+                <li>Captured 9 live Playwright verification screenshots (<code>phase4-six-concepts.png</code>, <code>concept-1..6</code>, <code>workspace</code>, <code>compare</code>) revealing that while materials varied well, massing silhouettes needed deeper architectural differentiation → motivating Phase 4.1.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 15. Phase 4.1 -->
+      <article class="phase-card" data-category="elevation">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-bronze">Phase 4.1</span>
+              <span>18:29–18:35 IST (Turns 1908, 2058)</span>
+            </div>
+            <h3 class="phase-title">15. Phase 4.1 — Advanced Architectural Design Diversity Engine (6 True Archetypes)</h3>
+            <p class="phase-summary-line">Six genuinely distinct architectural massing &amp; facade compositions sharing the exact verified structure, enforced by pairwise similarity &lt; 0.72 and ACESFilmic PBR rendering.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">108 Pytest &bull; 28 Vitest &bull; 34/34 E2E</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>6 Distinct Architectural Archetypes (<code>ARCHETYPES</code>)</h4>
+              <ul>
+                <li><strong>1. Geometric Architectural</strong> (double-height frames &amp; bold monolithic portals)</li>
+                <li><strong>2. Premium Modern Signature</strong> (asymmetrical stepped cantilevers &amp; clean horizontal planes)</li>
+                <li><strong>3. Premium Minimalist</strong> (restrained planar reliefs, slender vertical reveals &amp; flush glazing)</li>
+                <li><strong>4. Contemporary Luxury</strong> (layered brass/stone accents, deep recessed pergolas &amp; statement ribs)</li>
+                <li><strong>5. Modern Tropical</strong> (deep shading overhangs, slatted timber screens &amp; ventilated lattices)</li>
+                <li><strong>6. Indian Contemporary</strong> (modern carved <code>jaali</code> screens, sandstone textures &amp; shaded portico geometry)</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Variant Geometry &amp; Anti-Clonality Guards</h4>
+              <ul>
+                <li>Added true 3D <code>variant</code> builders in <a href="file:///c:/Users/tamiz/Downloads/elevation/packages/shared/src/model.ts">model.ts</a>: <code>portal</code>/<code>stepped</code> <code>frame_box</code>, true perforated 3D lattice <code>jaali_screen</code>, <code>slotted</code>/<code>recessed</code> <code>cladding_panel</code>, <code>ribbed</code> <code>feature_wall</code>, and <code>stepped</code>/<code>louvered</code> <code>parapet_decor</code>.</li>
+                <li>Added pairwise <code>design_similarity &lt; 0.72</code> diversity filter, <code>requires_review</code> + <code>structural_review_notes</code> metadata, PBR glass reflectivity + <code>ACESFilmic</code> tone mapping, and expanded 6-way synchronized Compare view (<code>limit 4 → 6</code>).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 16. Research R1 & R2 + Master Plan -->
+      <article class="phase-card" data-category="research">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-amber">Research R1 + R2 &amp; Architecture Plan</span>
+              <span>18:30–18:58 IST (Turns 2047, 2103, 2181, 2252)</span>
+            </div>
+            <h3 class="phase-title">16. Deep Repository Research (11 GitHub Repos + ARIA) &amp; Approved R2.1–R2.6 Master Plan</h3>
+            <p class="phase-summary-line">Source-level inspection of 8 R1 + 3 R2 repositories, license vetting, code-vs-README reality checks, Building JSON v2 design, and approved 6-milestone plan.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-amber">11 Repos Audited &bull; 8 Governance Rules</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Research Artifacts Produced</h4>
+              <ul>
+                <li><a href="file:///C:/Users/tamiz/.gemini/antigravity/brain/55558bc2-64ad-46ca-8233-ca5b4f35d721/research_phase_r1.md">research_phase_r1.md</a>: 8 R1 repos + ARIA URL unconfirmed flag + Phase 2 feature mapping.</li>
+                <li><a href="file:///C:/Users/tamiz/.gemini/antigravity/brain/55558bc2-64ad-46ca-8233-ca5b4f35d721/research_phase_r2.md">research_phase_r2.md</a>: 3 R2 repos (<code>awangdev/3d-modeling</code>, <code>XUranus/planova</code>, <code>rawmee-afk/structural-system</code>) + unified 11-repo comparison + gap audit of our own app.</li>
+                <li><a href="file:///C:/Users/tamiz/.gemini/antigravity/brain/55558bc2-64ad-46ca-8233-ca5b4f35d721/r2_implementation_plan.md">r2_implementation_plan.md</a>: user-approved R2.1 → R2.6 roadmap.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>8 Strict Governance Rules Approved by User</h4>
+              <ul>
+                <li>1. Do not rebuild existing app; 2. Preserve Next.js frontend; 3. Preserve all working features; 4. Never copy unverified/incompatible licensed code; 5. Clean-room implement useful algorithms; 6. Strictly separate Structural Geometry from Facade Design; 7. Never treat AI estimates as confirmed measurements; 8. Maintain version history &amp; backward compatibility.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 17. Milestone R2.1 -->
+      <article class="phase-card" data-category="r2">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-ink" style="background: rgba(107,76,140,0.12); color: #573a75; border-color: rgba(107,76,140,0.28);">Milestone R2.1</span>
+              <span>19:09 IST (Turn 2268)</span>
+            </div>
+            <h3 class="phase-title">17. Milestone R2.1 — Clean-Room Segmentation, Zhang–Suen Thinning &amp; Symmetric Wall IoU</h3>
+            <p class="phase-summary-line">Added segmentation pipeline with RETR_CCOMP polygons+holes, clean-room skeletonization, ±15° deskew, symmetric Wall IoU scoring, and Wall fit badge.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">115 Pytest &bull; 28 Vitest &bull; 34/34 E2E</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Clean-Room CV Pipeline</h4>
+              <ul>
+                <li>Created <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/services/analysis/segmentation.py">segmentation.py</a> and <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/requirements-cv.txt">requirements-cv.txt</a>.</li>
+                <li>Implemented Otsu adaptive thresholding, morphology opening/closing, <code>RETR_CCOMP</code> outer/courtyard contour hierarchy, clean-room Zhang–Suen binary thinning (zero copyleft/unlicensed copy), and <code>±15°</code> shear/deskew correction.</li>
+                <li>Honest runtime engine tagging: emits <code>"opencv_fallback"</code> when native OpenCV wheel is absent on Python 3.15 host.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Symmetric Validation Benchmark &amp; UI</h4>
+              <ul>
+                <li>Symmetric rasterized <strong>Wall IoU</strong> scoring: <code>0.611</code> on synthetic ground-truth benchmark and <code>0.549</code> on the real noisy Suresh 2-BHK PDF.</li>
+                <li>Added <code>Wall fit XX%</code> indicator to the Structure Workspace <code>ScaleBadge</code> component.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 18. Milestone R2.2 -->
+      <article class="phase-card" data-category="r2">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-ink" style="background: rgba(107,76,140,0.12); color: #573a75; border-color: rgba(107,76,140,0.28);">Milestone R2.2</span>
+              <span>19:10–19:55 IST (Turns 2396, 2539)</span>
+            </div>
+            <h3 class="phase-title">18. Milestone R2.2 — Canonical HomeScene JSON v1.0, Scene Factory &amp; Validated GLB Export</h3>
+            <p class="phase-summary-line">Unified HomeScene v1.0 contract with 4 provenance tiers, REST endpoint, strict Structure vs ElevationDesign Three.js hierarchy, InstancedMesh batching, and GLTFExporter+GLTFLoader verification.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">122 Pytest &bull; 39 Vitest &bull; 34/34 E2E</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Backend Schema &amp; Endpoint</h4>
+              <ul>
+                <li>Added <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/schemas/home_scene.py">schemas/home_scene.py</a> &amp; <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/services/home_scene.py">services/home_scene.py</a> defining <code>HomeScene</code> v1.0 (project/building metadata, metric units, floors, walls, openings, columns, beams, slabs, stairs, balconies, roof, parapets, materials).</li>
+                <li>Every entity has a stable UUID, confidence score, verification flag, and explicit source provenance (<code>DESIGNER_CONFIRMED</code>, <code>IMAGE_DERIVED</code>, <code>AI_INFERRED</code>, <code>USER_ENTERED</code>).</li>
+                <li>Exposed <code>GET /api/structure-versions/{id}/home-scene</code>.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Three.js Factory &amp; Verified GLB Round-Trip</h4>
+              <ul>
+                <li>Created <a href="file:///c:/Users/tamiz/Downloads/elevation/packages/shared/src/home-scene.ts">home-scene.ts</a> &amp; <a href="file:///c:/Users/tamiz/Downloads/elevation/apps/web/src/components/three/glb-exporter.ts">glb-exporter.ts</a> (`GLTFExporter` + `GLTFLoader` + `validateGlbBuffer`).</li>
+                <li>Strict scene-graph separation: <code>Structure</code> (<code>Foundation</code> / <code>Floor_0..N</code> / <code>Roof</code>) independent from <code>ElevationDesign</code>, with <code>InstancedMesh</code> column/opening batching and per-floor visibility toggles.</li>
+                <li>Verified live export on Suresh <code>v10</code>: <code>tamizh-v10-structure.glb</code> (<code>299.3 KB</code>, <code>127</code> meshes, exact <code>6.436 × 4.700 × 9.484 m</code> bounding box upon re-import).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 19. Milestone R2.3 -->
+      <article class="phase-card open" data-category="r2">
+        <div class="phase-head">
+          <div class="phase-title-wrap">
+            <div class="phase-time-row">
+              <span class="badge badge-ink" style="background: rgba(107,76,140,0.12); color: #573a75; border-color: rgba(107,76,140,0.28);">Milestone R2.3 &bull; Latest Verified</span>
+              <span>19:55–20:24 IST (Turn 2623)</span>
+            </div>
+            <h3 class="phase-title">19. Milestone R2.3 — Parametric Building Geometry Engine, Overlap Guards &amp; Sloped Roof Closure</h3>
+            <p class="phase-summary-line">Parametric geometry validator, pairwise opening overlap rejection, WWR &amp; verified-ratio metrics, Floor_0 ground slab, opening-subtracted tie-beams, floor-gated staircases, and sloped-roof soffit slabs.</p>
+          </div>
+          <div class="phase-right">
+            <span class="badge badge-sage">125 Pytest &bull; 44 Vitest &bull; 34/34 E2E</span>
+            <span class="chevron">&#9660;</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <h4>Parametric Validator &amp; Metrics</h4>
+              <ul>
+                <li>Created <a href="file:///c:/Users/tamiz/Downloads/elevation/packages/shared/src/geometry-engine.ts">geometry-engine.ts</a> (`hasSelfIntersectingPolygon`, `validateParametricGeometry`, `buildParametricModel`) and added <a href="file:///c:/Users/tamiz/Downloads/elevation/packages/shared/test/geometry-engine.test.ts">geometry-engine.test.ts</a> + <a href="file:///c:/Users/tamiz/Downloads/elevation/backend/tests/test_r23_parametric_geometry.py">test_r23_parametric_geometry.py</a>.</li>
+                <li>Detects pairwise horizontal &amp; vertical door/window overlap in both TS (`geometry-engine.ts`) and Python (<a href="file:///c:/Users/tamiz/Downloads/elevation/backend/app/services/structure.py">structure.py</a>).</li>
+                <li>Computes Wall Window Ratio (<code>WWR</code>), net wall area, enclosed volume, and exact counts of confirmed vs inferred vs unknown elements.</li>
+              </ul>
+            </div>
+            <div class="detail-box">
+              <h4>Structural Mesh Upgrades &amp; Live GLB Check</h4>
+              <ul>
+                <li>Added missing <code>Floor_0</code> ground slab (`slab_floor_0`), perimeter tie-beams with <code>subtractRects</code> cuts around tall door/window openings, floor-gated <code>staircaseParts</code> (no phantom upper stairs on hidden floors), and flat <code>roof_slab</code> ceiling soffit beneath <code>gable</code>/<code>hip</code>/<code>shed</code> trusses.</li>
+                <li>Live Suresh <code>v10</code> re-export: <code>301.1 KB</code> (`308,300 bytes`), <code>128</code> meshes (+1 new <code>Floor_0</code> ground slab), exact metric bounds <code>6.436 × 4.700 × 9.484 m</code>, re-imported cleanly with zero console errors.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- ARCHITECTURE & SCHEMA -->
+  <section class="section" id="architecture">
+    <div class="section-header">
+      <h2>3. System Architecture, Provenance &amp; Data Pipeline</h2>
+      <span class="section-subtitle">From untrusted uploads to canonical HomeScene v1.0, decoupled Three.js layers &amp; verified GLB</span>
+    </div>
+
+    <div class="card" style="margin-bottom: 16px;">
+      <strong style="font-size: 14px;">End-to-End Reconstruction &amp; Elevation Pipeline (R2.3 State)</strong>
+      <div class="flow-diagram">
+        <div class="flow-node">
+          <strong>1. Inputs &amp; SHA-256</strong>
+          <span>PDF / PNG / JPG / GLB / OBJ / STL (No CAD) &bull; Deduplicated storage</span>
+        </div>
+        <span class="flow-arrow">&#10132;</span>
+        <div class="flow-node">
+          <strong>2. CV Segmentation (R2.1)</strong>
+          <span>CLAHE &bull; ±15° Deskew &bull; Zhang–Suen Thinning &bull; RETR_CCOMP &bull; Wall IoU</span>
+        </div>
+        <span class="flow-arrow">&#10132;</span>
+        <div class="flow-node">
+          <strong>3. 12 Normalized BIM Tables</strong>
+          <span>FloorPlan &bull; ScaleCalibration &bull; Floor &bull; Wall &bull; Opening &bull; Column &bull; Stair</span>
+        </div>
+        <span class="flow-arrow">&#10132;</span>
+        <div class="flow-node">
+          <strong>4. HomeScene v1.0 (R2.2)</strong>
+          <span>UUIDs &bull; Metric scale &bull; 4 Provenance Tiers &bull; Versioned API</span>
+        </div>
+        <span class="flow-arrow">&#10132;</span>
+        <div class="flow-node">
+          <strong>5. Parametric Engine (R2.3)</strong>
+          <span>Overlap Validation &bull; WWR &bull; <code>Structure</code> ⊥ <code>ElevationDesign</code> &bull; GLB</span>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top: 14px;">
+        <div class="detail-box">
+          <h4>Four-Tier Data Provenance</h4>
+          <ul>
+            <li><span class="badge badge-sage">DESIGNER_CONFIRMED</span> Verified manually by architect or confirmed calibration.</li>
+            <li><span class="badge badge-slate">USER_ENTERED</span> Direct CAD workbench / form dimension entry.</li>
+            <li><span class="badge badge-amber">IMAGE_DERIVED</span> Extracted via OpenCV / pypdfium2 segmentation.</li>
+            <li><span class="badge badge-terracotta">AI_INFERRED</span> Heuristic fallback; strictly blocked from posing as confirmed truth.</li>
+          </ul>
+        </div>
+        <div class="detail-box">
+          <h4>Three.js Scene Graph Separation</h4>
+          <ul>
+            <li><strong>Group A: <code>Structure</code></strong> &rarr; <code>Foundation</code> (plinth + footings), <code>Floor_0..N</code> (slabs, subtracted walls, doors/windows, columns, tie-beams, stairs, balconies), <code>Roof</code> (roof_slab + flat/gable/hip/shed + parapets).</li>
+            <li><strong>Group B: <code>ElevationDesign</code></strong> &rarr; Decorative facade addons across 6 archetypes; toggled or swapped independently of core geometry.</li>
+          </ul>
+        </div>
+        <div class="detail-box">
+          <h4>Multi-Workspace Code Organization</h4>
+          <ul>
+            <li><code>apps/web/</code> — Next.js 16.5 App Router + Three.js + Playwright E2E</li>
+            <li><code>packages/shared/</code> — Framework-agnostic geometry, HomeScene, textures &amp; API client</li>
+            <li><code>apps/mobile/</code> — Expo Router native client + <code>expo-gl</code></li>
+            <li><code>backend/</code> — FastAPI + SQLAlchemy 2 + Alembic + Pytest + ReportLab PDF</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SURESH 2-BHK REAL BLUEPRINT CASE STUDY -->
+  <section class="section" id="blueprint">
+    <div class="section-header">
+      <h2>4. Real Blueprint Benchmark: Suresh 2-BHK Smart Home (<code>tamizh</code>)</h2>
+      <span class="section-subtitle">How a noisy real architectural PDF progressed from broken 10×12 m defaults to a verified 128-mesh GLB</span>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Stage</th>
+            <th>Project / Version</th>
+            <th>Observed Output &amp; Key Discovery</th>
+            <th>Status / Verified Metrics</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Pre-3.3</strong></td>
+            <td>Initial PDF Import</td>
+            <td>Titleblock outer border line was captured as part of building footprint contour, producing an unnatural triangular corner spike and uncalibrated scale.</td>
+            <td><span class="badge badge-terracotta">Defect Diagnosed</span></td>
+          </tr>
+          <tr>
+            <td><strong>Phase 3.3</strong></td>
+            <td><code>tamizh</code> v5</td>
+            <td>Stripped titleblock cleanly into a <code>443×657 px</code> plan crop (aspect <code>1.4831</code>), added all-4-facade opening band scan finding <code>10</code> glazed openings, added periodic stair detection &amp; purged stale photos.</td>
+            <td><span class="badge badge-bronze">Clean Plan Crop + 10 Openings</span></td>
+          </tr>
+          <tr>
+            <td><strong>Phase 3.4</strong></td>
+            <td>Reset from Plan</td>
+            <td>Killed stale <code>10×12 m</code> carry-over; separated <strong>Site Bounds</strong> (<code>20'×30'</code> = <code>6.096×9.144 m</code>) from A4 <code>1:100</code> delta (<code>8.22×12.20 m</code>); terracotta inner-edge stripping yielded <code>12</code> wall axes across <code>~9</code> rooms, <code>9/9</code> doors (with <code>swing_direction</code>), <code>9/9</code> windows (<code>height_known=False</code>); omitted fake Floor 1 shell (<code>3.55 m</code> true height).</td>
+            <td><span class="badge badge-sage">Honest Single-Floor Truth</span></td>
+          </tr>
+          <tr>
+            <td><strong>Phase 4 &amp; 4.1</strong></td>
+            <td><code>tamizh</code> v10 (6 Concepts)</td>
+            <td>Generated 6 diverse elevation proposals on the confirmed single-floor Suresh structure without altering footprint, openings, or stair cores; pairwise similarity kept &lt; <code>0.72</code>.</td>
+            <td><span class="badge badge-sage">6 Diverse Designs Preserving Structure</span></td>
+          </tr>
+          <tr>
+            <td><strong>Milestone R2.1</strong></td>
+            <td>Segmentation Audit</td>
+            <td>Measured symmetric rasterized Wall IoU directly against the cleaned floor-plan wall mask on the noisy Suresh PDF using clean-room Zhang–Suen skeletonization + deskew.</td>
+            <td><span class="badge badge-slate">Wall IoU 0.549 (vs 0.611 Synth)</span></td>
+          </tr>
+          <tr>
+            <td><strong>Milestone R2.2</strong></td>
+            <td>HomeScene GLB Export</td>
+            <td>Exported <code>tamizh-v10-structure.glb</code> from the browser via <code>GLTFExporter</code> and re-imported through <code>GLTFLoader</code> to audit mesh hierarchy and metric scale.</td>
+            <td><span class="badge badge-sage">299.3 KB &bull; 127 Meshes &bull; 6.436×4.700×9.484 m</span></td>
+          </tr>
+          <tr>
+            <td><strong>Milestone R2.3</strong></td>
+            <td>Parametric Engine GLB</td>
+            <td>Added <code>Floor_0</code> ground slab (<code>slab_floor_0</code>), opening-subtracted tie-beams, floor-gated stair visibility, and soffit slab checks while preserving exact bounds and re-import integrity.</td>
+            <td><span class="badge badge-sage">301.1 KB (308,300 B) &bull; 128 Meshes &bull; Exact Bounds</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- VISUAL SCREENSHOT GALLERY -->
+  <section class="section" id="gallery">
+    <div class="section-header">
+      <h2>5. Verified Visual Capture Gallery (22 Live Screenshots)</h2>
+      <span class="section-subtitle">Click any captured Playwright/browser screenshot to enlarge in lightbox (links directly to brain artifact PNGs)</span>
+    </div>
+
+    <div class="controls-bar" style="padding: 10px 14px;">
+      <div class="pill-group" role="group" aria-label="Gallery filter">
+        <button class="pill-btn active" data-shot-filter="all">All Captures (22)</button>
+        <button class="pill-btn" data-shot-filter="struct">Structure 3.2–3.4 (7)</button>
+        <button class="pill-btn" data-shot-filter="p40">Phase 4.0 Concepts (9)</button>
+        <button class="pill-btn" data-shot-filter="p41">Phase 4.1 Diversity (4)</button>
+        <button class="pill-btn" data-shot-filter="r22">R2.2 Desktop/Mobile (2)</button>
+      </div>
+    </div>
+
+    <div class="gallery-grid" id="shotGrid">
+      <!-- Structure 3.2–3.4 -->
+      <div class="shot-card" data-shot="struct">
+        <div class="shot-thumb"><img src="chronicle_screenshots/structure-workspace-tamizh.png" alt="Phase 3.2 Structure Workspace on Tamizh" /></div>
+        <div class="shot-caption"><strong>Phase 3.2 — Tamizh Structure Workspace</strong><span>Interactive 5-section CAD workbench &amp; 6-chip readiness bar</span></div>
+      </div>
+      <div class="shot-card" data-shot="struct">
+        <div class="shot-thumb"><img src="chronicle_screenshots/structure-workspace-desktop.png" alt="Phase 3.2 Desktop Layout" /></div>
+        <div class="shot-caption"><strong>Phase 3.2 — Desktop Full Layout</strong><span>2D workbench paired with live Three.js controls</span></div>
+      </div>
+      <div class="shot-card" data-shot="struct">
+        <div class="shot-thumb"><img src="chronicle_screenshots/structure-workspace-3d.png" alt="Phase 3.2 3D Debug Overlays" /></div>
+        <div class="shot-caption"><strong>Phase 3.2 — 3D Structural Viewport</strong><span>Split floors, wireframe &amp; structural overlay toggles</span></div>
+      </div>
+      <div class="shot-card" data-shot="struct">
+        <div class="shot-thumb"><img src="chronicle_screenshots/structure-phase33-tamizh.png" alt="Phase 3.3 Tamizh Clean Plan" /></div>
+        <div class="shot-caption"><strong>Phase 3.3 — Titleblock Removal &amp; 10 Openings</strong><span>Clean 443×657 px Suresh plan crop + L/U staircases</span></div>
+      </div>
+      <div class="shot-card" data-shot="struct">
+        <div class="shot-thumb"><img src="chronicle_screenshots/structure-phase33-3d.png" alt="Phase 3.3 3D Glazed Openings" /></div>
+        <div class="shot-caption"><strong>Phase 3.3 — 3D Glazed Openings &amp; Columns</strong><span>All-4-facade openings &amp; aligned rectangular columns</span></div>
+      </div>
+      <div class="shot-card" data-shot="struct">
+        <div class="shot-thumb"><img src="chronicle_screenshots/structure-phase34-tamizh.png" alt="Phase 3.4 Original Blueprint Accuracy" /></div>
+        <div class="shot-caption"><strong>Phase 3.4 — Original Blueprint Reconciliation</strong><span>Site 20'×30', 12 wall axes, 9 doors / 9 windows, truth audit table</span></div>
+      </div>
+      <div class="shot-card" data-shot="struct">
+        <div class="shot-thumb"><img src="chronicle_screenshots/structure-phase34-views.png" alt="Phase 3.4 Multi-View Verification" /></div>
+        <div class="shot-caption"><strong>Phase 3.4 — Verified Multi-View (Single Floor)</strong><span>True 3.55 m height without fake Floor 1 shell</span></div>
+      </div>
+
+      <!-- Phase 4.0 -->
+      <div class="shot-card" data-shot="p40">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase4-six-concepts.png" alt="Phase 4.0 Six Concepts" /></div>
+        <div class="shot-caption"><strong>Phase 4.0 — 6-Concept Composite Grid</strong><span>Initial 6 concepts generated with 50-material catalog</span></div>
+      </div>
+      <div class="shot-card" data-shot="p40">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase4-concept-1.png" alt="Phase 4 Concept 1" /></div>
+        <div class="shot-caption"><strong>Phase 4.0 — Concept 1</strong><span>Material &amp; zone palette variant #1</span></div>
+      </div>
+      <div class="shot-card" data-shot="p40">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase4-concept-2.png" alt="Phase 4 Concept 2" /></div>
+        <div class="shot-caption"><strong>Phase 4.0 — Concept 2</strong><span>Material &amp; zone palette variant #2</span></div>
+      </div>
+      <div class="shot-card" data-shot="p40">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase4-concept-3.png" alt="Phase 4 Concept 3" /></div>
+        <div class="shot-caption"><strong>Phase 4.0 — Concept 3</strong><span>Material &amp; zone palette variant #3</span></div>
+      </div>
+      <div class="shot-card" data-shot="p40">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase4-concept-4.png" alt="Phase 4 Concept 4" /></div>
+        <div class="shot-caption"><strong>Phase 4.0 — Concept 4</strong><span>Material &amp; zone palette variant #4</span></div>
+      </div>
+      <div class="shot-card" data-shot="p40">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase4-concept-5.png" alt="Phase 4 Concept 5" /></div>
+        <div class="shot-caption"><strong>Phase 4.0 — Concept 5</strong><span>Material &amp; zone palette variant #5</span></div>
+      </div>
+      <div class="shot-card" data-shot="p40">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase4-concept-6.png" alt="Phase 4 Concept 6" /></div>
+        <div class="shot-caption"><strong>Phase 4.0 — Concept 6</strong><span>Material &amp; zone palette variant #6</span></div>
+      </div>
+      <div class="shot-card" data-shot="p40">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase4-workspace.png" alt="Phase 4 Workspace" /></div>
+        <div class="shot-caption"><strong>Phase 4.0 — Elevation 3D Workspace</strong><span>Zone inspector, PBR swatches &amp; version history</span></div>
+      </div>
+      <div class="shot-card" data-shot="p40">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase4-compare.png" alt="Phase 4 Compare" /></div>
+        <div class="shot-caption"><strong>Phase 4.0 — Side-by-Side Comparison</strong><span>Baseline compare view before 6-way upgrade</span></div>
+      </div>
+
+      <!-- Phase 4.1 -->
+      <div class="shot-card" data-shot="p41">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase41-six-perspective.png" alt="Phase 4.1 Six Perspective Renders" /></div>
+        <div class="shot-caption"><strong>Phase 4.1 — 6 Distinct Archetypes (3D Perspective)</strong><span>Genuine geometric variety: portals, louvers, jaali lattices &amp; stepped parapets</span></div>
+      </div>
+      <div class="shot-card" data-shot="p41">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase41-six-front.png" alt="Phase 4.1 Six Front Elevations" /></div>
+        <div class="shot-caption"><strong>Phase 4.1 — 6 Distinct Front Elevations</strong><span>Orthographic front views proving identical openings + varied silhouettes</span></div>
+      </div>
+      <div class="shot-card" data-shot="p41">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase41-gallery.png" alt="Phase 4.1 Gallery UI" /></div>
+        <div class="shot-caption"><strong>Phase 4.1 — Elevation Concept Gallery</strong><span>Review notes, similarity checks &amp; style badges</span></div>
+      </div>
+      <div class="shot-card" data-shot="p41">
+        <div class="shot-thumb"><img src="chronicle_screenshots/phase41-compare-6.png" alt="Phase 4.1 Six-Way Compare" /></div>
+        <div class="shot-caption"><strong>Phase 4.1 — 6-Way Synchronized Compare</strong><span>Upgraded compare grid supporting all 6 concepts simultaneously</span></div>
+      </div>
+
+      <!-- R2.2 Desktop & Mobile -->
+      <div class="shot-card" data-shot="r22">
+        <div class="shot-thumb"><img src="chronicle_screenshots/r22-structure-desktop.png" alt="R2.2 Desktop Structure + GLB UI" /></div>
+        <div class="shot-caption"><strong>Milestone R2.2 — Desktop Structure + Export GLB</strong><span>Floor toggles, HomeScene JSON &amp; GLB download verification</span></div>
+      </div>
+      <div class="shot-card" data-shot="r22">
+        <div class="shot-thumb"><img src="chronicle_screenshots/r22-structure-mobile.png" alt="R2.2 Responsive Mobile View" /></div>
+        <div class="shot-caption"><strong>Milestone R2.2 — Mobile Responsive Check</strong><span>375px viewport verification for HomeScene controls &amp; 3D canvas</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESEARCH MATRIX (11 REPOS + ARIA) -->
+  <section class="section" id="research">
+    <div class="section-header">
+      <h2>6. Research Phase R1 &amp; R2 — Unified Audit of 11 Repositories (+ ARIA)</h2>
+      <span class="section-subtitle">Actual inspected code vs README claims, license safety, and integration verdicts</span>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Repository</th>
+            <th>Phase</th>
+            <th>Stack &amp; Key Mechanism Inspected</th>
+            <th>License</th>
+            <th>Code-vs-Claim Reality Check</th>
+            <th>Decision &amp; Usage</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td><code>SwiftWinds/Archiscape</code></td>
+            <td>R1</td>
+            <td>Python/Django/JS interior design &amp; space styling recommender.</td>
+            <td><span class="badge badge-terracotta">NONE</span></td>
+            <td>Minimal repo focused on decor matching rather than structural BIM reconstruction.</td>
+            <td><span class="badge badge-ink">Study Only</span> UX inspiration only; no reuse.</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td><code>charleswongzx/home.me</code></td>
+            <td>R1</td>
+            <td>React / Node / Three.js room layout &amp; furniture showcase app.</td>
+            <td><span class="badge badge-terracotta">NONE</span></td>
+            <td>Pre-configured room meshes; lacks real floor-plan CV extraction or CAD edits.</td>
+            <td><span class="badge badge-ink">Study Only</span> Scene layout ideas noted; unlicensed.</td>
+          </tr>
+          <tr>
+            <td>3</td>
+            <td><code>tangxiya-star/Tekton</code></td>
+            <td>R1</td>
+            <td>Structured architectural reasoning &amp; validation concept repository.</td>
+            <td><span class="badge badge-terracotta">NONE</span></td>
+            <td>Reinforced strict separation of observed evidence from inferred guesses.</td>
+            <td><span class="badge badge-bronze">Concept Adopted</span> Evidence tagging (<code>DESIGNER_CONFIRMED</code> vs <code>AI_INFERRED</code>).</td>
+          </tr>
+          <tr>
+            <td>4</td>
+            <td><code>wy51ai/floorplan-3d</code></td>
+            <td>R1</td>
+            <td>Vue / Canvas 2D + Three.js interactive floorplan editor &amp; 3D preview.</td>
+            <td><span class="badge badge-sage">MIT</span></td>
+            <td>Clean interactive 2D↔3D synchronization model for wall &amp; opening placement.</td>
+            <td><span class="badge badge-sage">Reference (R2.4)</span> Guides upcoming live 2D-to-3D CAD editor.</td>
+          </tr>
+          <tr>
+            <td>5</td>
+            <td><code>Yytsi/floorplan-to-3d</code></td>
+            <td>R1</td>
+            <td>Python / Mask R-CNN / OpenCV floorplan wall, door &amp; window segmentation.</td>
+            <td><span class="badge badge-sage">MIT</span></td>
+            <td>Demonstrates wall/opening mask extraction and axis snap cleanup for noisy scans.</td>
+            <td><span class="badge badge-sage">Studied (R2.1)</span> Informed segmentation &amp; IoU evaluation.</td>
+          </tr>
+          <tr>
+            <td>6</td>
+            <td><code>TangSY/aedifex</code></td>
+            <td>R1</td>
+            <td>TypeScript / Three.js WebGL interactive architectural house builder.</td>
+            <td><span class="badge badge-sage">MIT</span></td>
+            <td>Solid multi-floor wall, slab, opening &amp; camera-rig separation patterns.</td>
+            <td><span class="badge badge-sage">Reference (R2.3/R2.5)</span> Scene organization &amp; roof/slab patterns.</td>
+          </tr>
+          <tr>
+            <td>7</td>
+            <td><code>CTLab-ITMO/Facades-3D</code></td>
+            <td>R1</td>
+            <td>Python procedural 3D building facade &amp; grammar generation.</td>
+            <td><span class="badge badge-sage">MIT</span></td>
+            <td>Confirms grammar-based modular facade attachments independent of structural shells.</td>
+            <td><span class="badge badge-sage">Reference (R2.5)</span> Upcoming procedural facade layer rules.</td>
+          </tr>
+          <tr>
+            <td>8</td>
+            <td><code>elifKALENDER/SketchToRender</code></td>
+            <td>R1</td>
+            <td>Stable Diffusion / ControlNet sketch-to-photoreal architectural render.</td>
+            <td><span class="badge badge-sage">MIT</span></td>
+            <td>Confirms Structure-Control conditioning workflow aligns with our <code>AI_PIPELINE.md</code>.</td>
+            <td><span class="badge badge-ink">Aligned</span> External AI provider documentation validated.</td>
+          </tr>
+          <tr>
+            <td>9</td>
+            <td><code>awangdev/3d-modeling</code></td>
+            <td>R2</td>
+            <td>Python OpenCV + BFS/Zhang–Suen thinning → JSON → Three.js geometry merging.</td>
+            <td><span class="badge badge-terracotta">NONE</span></td>
+            <td>Binary grid thinning &amp; rectangle run-length merging are clean, but no LICENSE file exists.</td>
+            <td><span class="badge badge-bronze">Clean-Room Only (R2.1)</span> Implemented Zhang–Suen from scratch in <code>segmentation.py</code>.</td>
+          </tr>
+          <tr>
+            <td>10</td>
+            <td><code>XUranus/planova</code></td>
+            <td>R2</td>
+            <td>Canonical <code>HomeScene</code> JSON + React/Three.js scene builder + GLTF/GLB export.</td>
+            <td><span class="badge badge-amber">Apache-2.0 README / No LICENSE</span></td>
+            <td>Strongest architectural pattern: versioned scene JSON feeding unified 3D + GLB factory.</td>
+            <td><span class="badge badge-bronze">Clean-Room Core (R2.2)</span> Inspired our <code>HomeScene</code> v1.0 &amp; GLB pipeline.</td>
+          </tr>
+          <tr>
+            <td>11</td>
+            <td><code>rawmee-afk/structural-system</code></td>
+            <td>R2</td>
+            <td>Parametric structural member builder (columns, beams, slabs, trusses).</td>
+            <td><span class="badge badge-terracotta">NONE</span></td>
+            <td>Useful conceptual breakdown of parametric frames, zero redistribution license.</td>
+            <td><span class="badge badge-bronze">Clean-Room (R2.3)</span> Inspired tie-beam, slab &amp; overlap rules cleanly.</td>
+          </tr>
+          <tr>
+            <td>—</td>
+            <td><strong>ARIA</strong> (unspecified URL)</td>
+            <td>R1</td>
+            <td>Not assumed; deliberately withheld pending exact GitHub URL confirmation from user.</td>
+            <td><span class="badge badge-amber">Unconfirmed</span></td>
+            <td>Logged explicitly in <code>research_phase_r1.md</code> to avoid guessing wrong repo.</td>
+            <td><span class="badge badge-terracotta">Awaiting User URL</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- BUG FIX LEDGER -->
+  <section class="section" id="bugs">
+    <div class="section-header">
+      <h2>7. Complete Bug &amp; Root-Cause Fix Ledger</h2>
+      <span class="section-subtitle">Every critical engineering failure caught and resolved across the session</span>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Phase Caught</th>
+            <th>Symptom Observed</th>
+            <th>Root Cause Found</th>
+            <th>Verified Fix Applied</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Frontend (Turn 0)</td>
+            <td>Three.js WebGL shader warnings during canvas render</td>
+            <td>Passing <code>map: undefined</code> explicitly into MeshStandardMaterial options object</td>
+            <td>Conditionally include texture maps only when non-null in <code>scene-builder.ts</code></td>
+          </tr>
+          <tr>
+            <td>Phase 3.2 (Turn 762)</td>
+            <td>Elevation background jobs crashed on unconfirmed preliminary structures</td>
+            <td>Worker job runner failed to propagate <code>allow_preliminary</code> flag into validator</td>
+            <td>Wired <code>allow_preliminary</code> flag cleanly through job payload &amp; tests</td>
+          </tr>
+          <tr>
+            <td>Phase 3.3 (Turn 1036)</td>
+            <td>Suresh PDF footprint rendered a giant triangular corner spike</td>
+            <td>Outer titleblock drawing border &amp; stamp box captured inside structural contour</td>
+            <td>Border/titleblock filter trimming crop cleanly to <code>443×657 px</code> (aspect <code>1.4831</code>)</td>
+          </tr>
+          <tr>
+            <td>Phase 3.3 (Turn 1036)</td>
+            <td>Photograph analysis altered confirmed blueprint dimensions</td>
+            <td>Photo extractor overwrote metric plan dimensions instead of keeping photo as reference</td>
+            <td>Enforced priority hierarchy; purged stale deleted-photo artifacts on <code>tamizh</code></td>
+          </tr>
+          <tr>
+            <td>Phase 3.4 (Turn 1228)</td>
+            <td>Re-analyzing Suresh PDF kept stale <code>10×12 m</code> default dimensions</td>
+            <td><code>preserve_manual_edits</code> preserved old placeholder dimensions on re-run</td>
+            <td>Added <code>Reset from plan</code> (<code>preserve_manual_edits=false</code>) &amp; SHA-256 deduplication</td>
+          </tr>
+          <tr>
+            <td>Phase 3.4 (Turn 1228)</td>
+            <td>Unverified Floor 1 shell rendered above ground-floor plan (<code>6.65 m</code>)</td>
+            <td>Synthetic upper floor shell auto-extruded when floor count &gt; 1 without verified plan</td>
+            <td>Added <code>Floor.plan_verified=False</code> check omitting unverified shell (<code>3.55 m</code> true height)</td>
+          </tr>
+          <tr>
+            <td>Phase 4.1 (Turn 2058)</td>
+            <td>Six elevation concepts looked identical with swapped paint/textures</td>
+            <td>Engine only swapped material palettes while keeping identical additive box primitives</td>
+            <td>Built 6 distinct architectural archetypes, <code>variant</code> meshes &amp; <code>design_similarity &lt; 0.72</code> gate</td>
+          </tr>
+          <tr>
+            <td>Phase 4.1 (Turn 2058)</td>
+            <td>Compare view capped at 4 items when generating 6 concepts</td>
+            <td>Compare route/component hardcoded comparison limit to 4 selections</td>
+            <td>Expanded compare selection &amp; synchronized 3D grid to 6 slots</td>
+          </tr>
+          <tr>
+            <td>R2.1 (Turn 2268)</td>
+            <td>Host Python 3.15 environment lacked prebuilt <code>cv2</code> wheel</td>
+            <td>PEP/ABI wheel lag on Python 3.15 prevented pip install of OpenCV binary</td>
+            <td>Isolated CV deps in <code>requirements-cv.txt</code> &amp; honestly surfaced <code>"opencv_fallback"</code> engine tag</td>
+          </tr>
+          <tr>
+            <td>R2.3 (Turn 2623)</td>
+            <td>Missing ground slab &amp; tie-beams cutting across tall doors/windows</td>
+            <td><code>slab_floor_0</code> wasn't generated, tie-beams didn't subtract openings, stairs appeared on hidden floors</td>
+            <td>Added <code>Floor_0</code> slab, <code>subtractRects</code> cuts on tie-beams, floor-gated stairs &amp; sloped-roof ceiling soffits</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- KNOWN LIMITATIONS & REMAINING ROADMAP -->
+  <section class="section" id="remaining">
+    <div class="section-header">
+      <h2>8. Honest Current State, Known Limitations &amp; Remaining Roadmap (R2.4–R2.6)</h2>
+      <span class="section-subtitle">Strictly distinguishing what is verified today from what has NOT been started yet</span>
+    </div>
+
+    <div class="grid-2">
+      <div class="callout callout-terracotta">
+        <h3 style="margin-top: 0; font-size: 1rem;">Known Runtime Boundaries (As of R2.3)</h3>
+        <ul style="margin: 0; padding-left: 18px;">
+          <li><strong>Python 3.15 OpenCV Wheel:</strong> Local host runs on fallback segmentation (<code>engine="opencv_fallback"</code>, symmetric Wall IoU <code>0.549</code> on Suresh PDF) until deployed on Python 3.11/3.12 container with <code>requirements-cv.txt</code>.</li>
+          <li><strong>External AI Render Provider:</strong> Photorealistic diffusion image generation runs deterministically offline (`$0`) unless <code>STABILITY_API_KEY</code> is supplied in production environment.</li>
+          <li><strong>Unverified Plan Measurements:</strong> Window sill heights (<code>height_known=False</code>) and Floor 1 (<code>plan_verified=False</code>) on Suresh 2-BHK remain explicitly flagged as unverified rather than fabricated.</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-bronze">
+        <h3 style="margin-top: 0; font-size: 1rem;">Approved But NOT Yet Started: Milestones R2.4 – R2.6</h3>
+        <ul style="margin: 0; padding-left: 18px;">
+          <li><strong>Milestone R2.4 — Interactive 2D-to-3D Live CAD Editor:</strong> Click/drag walls, doors &amp; windows directly on 2D plan with instant snap rules &amp; live <code>HomeScene</code> 3D updates (inspired by <code>wy51ai/floorplan-3d</code>). <em>Status: Pending Approval.</em></li>
+          <li><strong>Milestone R2.5 — Modular Facade Layer &amp; Roof/Terrace/Parapet Studio:</strong> Dedicated facade layer attachment studio on top of sealed structural shells (inspired by <code>CTLab-ITMO/Facades-3D</code> &amp; <code>TangSY/aedifex</code>). <em>Status: Pending Approval.</em></li>
+          <li><strong>Milestone R2.6 — Combined Structural + Facade GLB Export &amp; Mobile Sync:</strong> Export toggleable multi-layer GLB (Structure + ElevationDesign) and sync <code>HomeScene</code> v1.0 consumption into <code>apps/mobile</code>. <em>Status: Pending Approval (Baseline Structure GLB completed early in R2.2/R2.3).</em></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="callout callout-sage" style="margin-top: 16px;">
+      <strong>Final Check Ledger (R2.3):</strong>
+      <code>125/125</code> Backend Pytest (12 files) &bull;
+      <code>ruff check</code> clean &bull;
+      <code>44/44</code> Vitest (7 files) &bull;
+      <code>tsc --noEmit</code> clean &bull;
+      <code>eslint</code> clean &bull;
+      <code>next build</code> (29 routes) clean &bull;
+      <code>34/34</code> Playwright E2E (5 spec files) passing &bull;
+      Live GLB validated at <code>301.1 KB</code> (<code>128</code> meshes, <code>6.436 × 4.700 × 9.484 m</code>).
+    </div>
+  </section>
+
+  <footer>
+    <span>AI Elevation Studio &bull; Comprehensive Session Chronicle (07:13 IST → 20:24 IST, 2026-12-07)</span>
+    <span>Generated inside <code>c:\Users\tamiz\Downloads\elevation\docs\AI_ELEVATION_STUDIO_COMPLETE_HISTORY.html</code></span>
+  </footer>
+
+</main>
+
+<!-- Lightbox Modal -->
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+  <div class="lightbox-content">
+    <img id="lightboxImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Selected screenshot preview" />
+    <div class="lightbox-bar">
+      <strong id="lightboxCaption">Preview</strong>
+      <button class="action-btn" id="lightboxClose">Close (Esc)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const timelineCards = Array.from(document.querySelectorAll('.phase-card'));
+    const filterButtons = Array.from(document.querySelectorAll('[data-filter]'));
+    const searchInput = document.getElementById('phaseSearch');
+    const expandAllBtn = document.getElementById('expandAllBtn');
+    const collapseAllBtn = document.getElementById('collapseAllBtn');
+
+    let currentFilter = 'all';
+
+    // Accordion toggle
+    timelineCards.forEach((card) => {
+      const head = card.querySelector('.phase-head');
+      head.addEventListener('click', () => {
+        card.classList.toggle('open');
+      });
+    });
+
+    function applyTimelineFilter() {
+      const q = (searchInput.value || '').trim().toLowerCase();
+      timelineCards.forEach((card) => {
+        const cat = card.getAttribute('data-category');
+        const text = card.innerText.toLowerCase();
+        const catMatch = currentFilter === 'all' || cat === currentFilter;
+        const textMatch = !q || text.includes(q);
+        if (catMatch && textMatch) {
+          card.classList.remove('hidden');
+          if (q) card.classList.add('open');
+        } else {
+          card.classList.add('hidden');
+        }
+      });
+    }
+
+    filterButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        filterButtons.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.getAttribute('data-filter');
+        applyTimelineFilter();
+      });
+    });
+
+    searchInput.addEventListener('input', applyTimelineFilter);
+
+    expandAllBtn.addEventListener('click', () => {
+      timelineCards.forEach((c) => c.classList.add('open'));
+    });
+    collapseAllBtn.addEventListener('click', () => {
+      timelineCards.forEach((c) => c.classList.remove('open'));
+    });
+
+    // Gallery Filter
+    const shotFilterBtns = Array.from(document.querySelectorAll('[data-shot-filter]'));
+    const shotCards = Array.from(document.querySelectorAll('.shot-card'));
+
+    shotFilterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        shotFilterBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const f = btn.getAttribute('data-shot-filter');
+        shotCards.forEach((sc) => {
+          sc.classList.toggle('hidden', f !== 'all' && sc.getAttribute('data-shot') !== f);
+        });
+      });
+    });
+
+    // Lightbox
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightboxImg');
+    const lightboxCaption = document.getElementById('lightboxCaption');
+    const lightboxClose = document.getElementById('lightboxClose');
+
+    document.querySelectorAll('.shot-thumb img').forEach((img) => {
+      img.addEventListener('click', () => {
+        lightboxImg.src = img.src;
+        lightboxImg.alt = img.alt;
+        const cap = img.closest('.shot-card')?.querySelector('.shot-caption strong')?.textContent || img.alt;
+        lightboxCaption.textContent = cap;
+        lightbox.classList.add('open');
+      });
+    });
+
+    function closeLightbox() {
+      lightbox.classList.remove('open');
+      lightboxImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    }
+    lightboxClose.addEventListener('click', closeLightbox);
+    lightbox.addEventListener('click', (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && lightbox.classList.contains('open')) closeLightbox();
+    });
+  })();
+</script>
+</body>
+</html>

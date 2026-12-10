@@ -1,0 +1,26 @@
+# dependencies / builds
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+.expo/
+apps/mobile/ios/
+apps/mobile/android/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# local data — never commit customer files or databases
+backend/dev.db*
+backend/storage/
+*.log
+
+# secrets
+.env
+.env.*
+!.env.example
