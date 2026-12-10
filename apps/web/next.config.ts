@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 
 // The browser talks to the FastAPI backend through this same-origin proxy, so session cookies stay
 // first-party (httpOnly, SameSite=Strict) and no API keys or backend URLs are exposed to the client.
-const BACKEND_URL = process.env.BACKEND_URL ?? "http://127.0.0.1:8000";
+const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:8000";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,

@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -20,6 +20,15 @@ class Settings(BaseSettings):
 
     # Database: PostgreSQL in production, SQLite allowed for local development / tests.
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'dev.db').as_posix()}"
+
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg_driver(cls, value: str) -> str:
+        if value.startswith(("postgres://", "postgresql://")):
+            return value.replace("postgres://", "postgresql://", 1).replace(
+                "postgresql://", "postgresql+psycopg://", 1
+            )
+        return value
 
     # Auth
     secret_key: str = Field(default="dev-insecure-change-me", min_length=16)

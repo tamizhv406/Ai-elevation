@@ -39,3 +39,5 @@ storage/
 .env.*
 .env.*.local
 !.env.example
+
+.vercel

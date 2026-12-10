@@ -1,0 +1,21 @@
+# Exclude non-web directories and generated/local artifacts from Vercel uploads
+backend/
+apps/mobile/
+docs/
+.agents/
+.git/
+node_modules/
+**/node_modules/
+**/.next/
+.venv/
+**/.venv/
+**/__pycache__/
+*.db
+*.sqlite*
+apps/web/e2e/
+apps/web/test-results/
+apps/web/playwright-report/
+*.log
+.env
+.env.*
+!.env.example
