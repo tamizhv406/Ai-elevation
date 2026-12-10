@@ -1,26 +1,41 @@
 # dependencies / builds
 node_modules/
 .next/
+apps/web/.next/
 out/
 dist/
 *.tsbuildinfo
 .expo/
+.vercel/
 apps/mobile/ios/
 apps/mobile/android/
 
+# testing / playwright
+apps/web/playwright-report/
+apps/web/test-results/
+apps/web/e2e/.tmp/
+
 # python
 __pycache__/
+**/__pycache__/
 *.pyc
+**/*.pyc
 .venv/
+backend/.venv/
 .pytest_cache/
 .ruff_cache/
 
 # local data — never commit customer files or databases
+*.db
+*.sqlite*
 backend/dev.db*
 backend/storage/
+storage/
 *.log
 
 # secrets
 .env
+.env.local
 .env.*
+.env.*.local
 !.env.example

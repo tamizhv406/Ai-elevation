@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: ai-elevation-studio-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: RUN_INLINE_WORKER
+        value: "true"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: PUBLIC_WEB_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

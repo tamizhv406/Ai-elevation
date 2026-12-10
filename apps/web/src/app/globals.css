@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@theme {
+  --color-charcoal: #222d3d;
+  --color-charcoal-700: #2f3b4d;
+  --color-charcoal-500: #55606f;
+  --color-charcoal-300: #8d95a1;
+  --color-warm: #fafaf8;
+  --color-mist: #f2f3f5;
+  --color-line: #e4e6ea;
+  --color-beige: #d8c7ae;
+  --color-beige-100: #f3ede4;
+  --color-bronze: #a67c52;
+  --color-bronze-600: #8e6942;
+  --color-success: #3f7d58;
+  --color-warning: #b07a2a;
+  --color-danger: #b3473c;
+  --color-info: #3f6a8f;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-display-serif), Georgia, "Times New Roman", serif;
+
+  --radius-card: 14px;
+  --shadow-card: 0 1px 2px rgb(34 45 61 / 0.04), 0 4px 16px rgb(34 45 61 / 0.05);
+  --shadow-pop: 0 12px 40px rgb(34 45 61 / 0.18);
+}
+
+html,
+body {
+  background: var(--color-warm);
+  color: var(--color-charcoal);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Accessible focus ring everywhere */
+:focus-visible {
+  outline: 2px solid var(--color-bronze);
+  outline-offset: 2px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes canvaPop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-canva-pop {
+  animation: canvaPop 150ms ease-out both;
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-mist);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.6), transparent);
+  animation: shimmer 1.4s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    animation: none;
+  }
+  * {
+    transition-duration: 0ms !important;
+  }
+}
+
+/* Thin scrollbars for panels */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
