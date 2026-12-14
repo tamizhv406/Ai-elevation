@@ -31,27 +31,46 @@ test.describe("Step 2: Tap-to-Fix Photo Overlay, Bold Architectural Copilot, Ind
 
     const overlay = page.getByTestId("photo-detection-overlay");
     await expect(overlay).toBeVisible({ timeout: 20_000 });
+    await expect(overlay.getByTestId("photo-engine-badge")).toContainText(/OpenCV v6|SegFormer-B0/i);
     await overlay.getByRole("button", { name: "+ Add Window" }).click();
     await overlay.getByRole("button", { name: "+ Add Door" }).click();
     await overlay.getByRole("button", { name: "Re-Sync 3D Structure" }).click();
     await expectToast(page, /Re-synced 3D structure/i);
+
+    // 1b. Surface Photo & Structure Editing button on /structure top toolbar
+    await page.getByRole("navigation", { name: "Project sections" }).getByRole("link", { name: "Structure" }).click();
+    await expect(page).toHaveURL(/\/structure/);
+    const editBoxesBtn = page.getByRole("button", { name: "Edit Photo Boxes (Tap-to-Fix)" });
+    await expect(editBoxesBtn).toBeVisible();
+    await editBoxesBtn.click();
+    await expect(page.getByRole("dialog").getByTestId("photo-detection-overlay")).toBeVisible();
+    await page.keyboard.press("Escape");
 
     // 2. Navigate to 3D Studio on Chennai Villa -> Simple Mode 1-tap makeover & Pro Studio undo preservation
     await page.getByRole("navigation", { name: "Project sections" }).getByRole("link", { name: "Elevations" }).click();
     await page.getByRole("link", { name: /Open in 3D Studio/i }).click();
     await expect(page).toHaveURL(/\/elevations\/[^/?#]+/);
 
+    // Main Quick-Edit Dock visible above 3D canvas in both modes
+    const quickDock = page.getByTestId("main-quick-edit-dock");
+    await expect(quickDock).toBeVisible();
+    await quickDock.getByRole("button", { name: "Terracotta accent" }).click();
+    await quickDock.getByRole("button", { name: "Quick atmosphere: Golden Hour" }).click();
+    await expect(quickDock.getByRole("button", { name: "Quick atmosphere: Golden Hour" })).toHaveAttribute("aria-pressed", "true");
+    await quickDock.getByRole("button", { name: /Toggle roof profile/i }).click();
+
     const modeToggle = page.getByTestId("studio-mode-toggle");
     await expect(modeToggle).toBeVisible();
     await modeToggle.getByRole("button", { name: "Simple Mode" }).click();
+    await expect(quickDock).toBeVisible();
 
     const simplePanel = page.getByTestId("simple-mode-panel");
     await expect(simplePanel).toBeVisible();
     await simplePanel.getByTestId("simple-preset-chettinad_heritage").click();
     await expectToast(page, /Chettinad Heritage/i);
 
-    // Switch back to Pro Studio -> unsaved dirty state ("Save version" enabled) & undo are preserved
-    await modeToggle.getByRole("button", { name: "Pro Studio" }).click();
+    // Quick dock + Add Design focuses Symbol Picker and auto-switches to Pro Studio + Elements
+    await quickDock.getByRole("button", { name: "+ Add Design" }).click();
     await expect(page.getByRole("button", { name: "Save version" })).toBeEnabled();
 
     // 3. Bold Architectural Copilot mode + Cantilevered Timber Villa chip
@@ -62,7 +81,7 @@ test.describe("Step 2: Tap-to-Fix Photo Overlay, Bold Architectural Copilot, Ind
     await expect(copilotBar.getByText("Studio AI · Instant")).toBeVisible();
     await copilotBar.getByRole("button", { name: "Keep Changes" }).click();
 
-    // 4. Verify expanded Indian exterior symbols in Elements tab
+    // 4. Verify expanded Indian exterior symbols + Contextual Edit Bar on selection
     await page.getByRole("tab", { name: "Elements" }).click();
     const picker = page.getByTestId("architectural-symbol-picker");
     await picker.getByLabel("Search architectural symbols").fill("Solar");
@@ -70,6 +89,12 @@ test.describe("Step 2: Tap-to-Fix Photo Overlay, Bold Architectural Copilot, Ind
     await expect(solarBtn).toBeVisible();
     await solarBtn.click();
     await expect(page.locator("ul").getByText("Rooftop Solar Panel Array").first()).toBeVisible();
+
+    const ctxBar = page.getByTestId("contextual-edit-bar");
+    await expect(ctxBar).toBeVisible();
+    await ctxBar.getByRole("button", { name: "Context rotate right 15 degrees" }).click();
+    await ctxBar.getByRole("button", { name: "Context lock element" }).click();
+    await expect(ctxBar.getByRole("button", { name: "Context remove item" })).toBeDisabled();
 
     expect(serverErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

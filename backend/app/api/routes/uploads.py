@@ -420,6 +420,8 @@ def update_photo_detections(
             "provenance": prov,
             "confidence": round(box.confidence or (0.95 if prov == "USER_ENTERED" else 0.48), 2),
         }
+        if box.occluded_inferred and prov != "USER_ENTERED":
+            ob["occluded_inferred"] = True
         overlay_boxes.append(ob)
 
         x_frac = round(max(0.0, min(0.95, (box.x - x0f) / span_x)), 4)

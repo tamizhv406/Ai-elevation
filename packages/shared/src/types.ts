@@ -151,6 +151,7 @@ export interface PhotoOverlayBox {
   provenance: PhotoBoxProvenance;
   confidence?: number;
   modified?: boolean;
+  occluded_inferred?: boolean;
 }
 
 export interface PhotoFacadeBox {
@@ -171,6 +172,7 @@ export interface PhotoDetectionBoxPatch {
   provenance?: PhotoBoxProvenance;
   confidence?: number;
   modified?: boolean;
+  occluded_inferred?: boolean;
 }
 
 export interface PhotoDetectionsPatchRequest {
@@ -197,6 +199,7 @@ export interface Analysis {
     detected_facade_box?: PhotoFacadeBox & { x0?: number; y0?: number; x1?: number; y1?: number };
     confidence_score?: number;
     quality_warnings?: string[];
+    analysis_engine?: string;
   };
   warnings?: string[];
   overlay_key?: string | null;

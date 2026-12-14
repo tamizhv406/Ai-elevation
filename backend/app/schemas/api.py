@@ -293,6 +293,7 @@ class PhotoDetectionBoxIn(BaseModel):
     provenance: Literal["IMAGE_DERIVED", "USER_ENTERED"] = "IMAGE_DERIVED"
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     modified: bool = False
+    occluded_inferred: bool = False
 
 
 class PhotoFacadeBoxIn(BaseModel):

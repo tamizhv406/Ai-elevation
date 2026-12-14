@@ -161,3 +161,28 @@ def test_floor_plan_detects_staircase_and_single_view_warns(tmp_path):
                         status="analyzed", analysis={"findings": {"floor_count": {"value": 2, "provenance": "inferred"}}, "warnings": []})
     _g, warnings, _meta = build_geometry(proj, [inp])
     assert any("Only one facade photo" in w for w in warnings)
+
+
+def test_ccomp_hole_extractor_filters_speckles_and_extracts_courtyard():
+    import cv2
+    import numpy as np
+
+    from app.services.analysis.floorplan import _extract_ccomp_hole_rings
+
+    # Create solid outer shell wall ring with 1 large interior courtyard hole and 1 tiny 10px speckle
+    walls = np.zeros((500, 500), dtype=np.uint8)
+    cv2.rectangle(walls, (40, 40), (460, 460), 255, -1)
+    cv2.rectangle(walls, (180, 180), (320, 320), 0, -1)  # courtyard ~140x140 = 19,600 px^2
+    cv2.rectangle(walls, (95, 95), (99, 99), 0, -1)      # tiny 16 px^2 speckle -> must be filtered
+    filled = np.full((500, 500), 255, dtype=np.uint8)
+    courtyards_norm, courtyard_px = _extract_ccomp_hole_rings(
+        walls,
+        bbox=(40, 40, 420, 420),
+        front_edge="bottom",
+        filled_canvas=filled,
+    )
+    assert len(courtyard_px) == 1
+    assert len(courtyards_norm) == 1
+    assert len(courtyard_px[0]) >= 3
+    assert filled[250, 250] == 0
+    assert filled[97, 97] == 255

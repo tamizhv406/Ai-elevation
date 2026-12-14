@@ -147,10 +147,15 @@ function AnalysisDetails({
         </div>
       )}
       {input.kind === "photo" && input.status === "analyzed" && onTogglePhotoOverlay && (
-        <div className="flex flex-wrap gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button size="sm" variant={overlayExpanded ? "primary" : "secondary"} icon={<Eye className="size-3.5" />} onClick={onTogglePhotoOverlay}>
             {overlayExpanded ? "Hide Tap-to-Fix Overlay" : "Tap-to-Fix Photo Overlay"}
           </Button>
+          <Badge tone={String(f.analysis_engine ?? a.method ?? "").includes("segformer") ? "success" : "info"}>
+            {String(f.analysis_engine ?? a.method ?? "").includes("segformer")
+              ? "Engine: SegFormer-B0 + Line Grid"
+              : "Engine: Line-Grid + Occlusion OpenCV v6"}
+          </Badge>
         </div>
       )}
     </div>

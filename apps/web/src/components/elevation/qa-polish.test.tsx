@@ -235,5 +235,42 @@ describe("Live QA polish components", () => {
     expect(html).toContain("Re-Sync 3D Structure");
     expect(html).toContain("Angled shot corrected");
     expect(html).toContain("2 AI derived");
+    expect(html).toContain("Engine: Line-Grid + Occlusion OpenCV v6");
+  });
+
+  it("renders SegFormer-B0 engine badge and dashed Occluded guess boxes when inferred behind foliage", () => {
+    const html = renderToStaticMarkup(
+      createElement(PhotoDetectionOverlay, {
+        imageUrl: "/sample.png",
+        input: {
+          id: "inp_2",
+          project_id: "proj_1",
+          kind: "photo",
+          view: "front",
+          original_filename: "occluded.png",
+          mime_type: "image/png",
+          file_format: "png",
+          size_bytes: 12000,
+          status: "analyzed",
+          error: null,
+          created_at: new Date().toISOString(),
+          analysis: {
+            method: "segformer_b0_line_grid_v6",
+            summary: "1 opening + 1 occluded bay",
+            findings: {
+              analysis_engine: "segformer_b0_line_grid_v6",
+              overlay_boxes: [
+                { id: "pb_1", x: 0.2, y: 0.25, w: 0.14, h: 0.16, type: "window", floor: 1, provenance: "IMAGE_DERIVED" },
+                { id: "pb_2", x: 0.65, y: 0.25, w: 0.14, h: 0.16, type: "window", floor: 1, provenance: "IMAGE_DERIVED", occluded_inferred: true },
+              ],
+            },
+          },
+        },
+      }),
+    );
+    expect(html).toContain("Engine: SegFormer-B0 + Line Grid");
+    expect(html).toContain('data-occluded-inferred="true"');
+    expect(html).toContain("Occluded guess");
+    expect(html).toContain("border-dashed");
   });
 });

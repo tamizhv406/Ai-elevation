@@ -45,8 +45,10 @@ def _make_synthetic_facade_photo(path: Path, *, blurry: bool = False, skew: bool
 def test_photo_analysis_extracts_aligned_openings_and_confidence(tmp_path: Path):
     photo_path = _make_synthetic_facade_photo(tmp_path / "front.png")
     res = analyze_photo(photo_path, facade="front", known_facade_width=10.0)
-    assert res["method"] == "opencv_photo_v5"
+    assert res["method"] == "opencv_photo_v6"
     f = res["findings"]
+    assert f["analysis_engine"] == "opencv_photo_v6"
+    assert "line_grid" in f
     assert "detected_facade_box" in f
     assert "detected_openings" in f
     assert "overlay_boxes" in f and len(f["overlay_boxes"]) >= 3
@@ -88,7 +90,7 @@ def test_photo_analysis_filters_foreground_gate_and_overlay_resync_endpoint(clie
     cv2.imencode(".png", img)[1].tofile(str(photo_path))
 
     res = analyze_photo(photo_path, facade="front", known_facade_width=10.0)
-    assert res["method"] == "opencv_photo_v5"
+    assert res["method"] == "opencv_photo_v6"
     assert any("foreground gate filtered" in w.lower() for w in res["findings"]["quality_warnings"])
 
     dh, _ = register_designer(client, "Photo Overlay Designer")
@@ -131,3 +133,68 @@ def test_photo_analysis_filters_foreground_gate_and_overlay_resync_endpoint(clie
     assert out_boxes[-1]["type"] == "balcony" and out_boxes[-1]["provenance"] == "USER_ENTERED"
     assert out["structure_version"] is not None
     assert len(out["structure_version"]["geometry"]["openings"]) >= 1
+
+
+def test_rtfp_line_grid_snaps_drifted_window_sills(tmp_path: Path):
+    from app.services.analysis.photo import _align_openings_to_line_grid
+
+    img = np.full((600, 800, 3), (225, 220, 210), dtype=np.uint8)
+    # Strong architectural lintel & sill guide lines at y=150 and y=250
+    cv2.line(img, (120, 150), (680, 150), (35, 35, 35), 3)
+    cv2.line(img, (120, 250), (680, 250), (35, 35, 35), 3)
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    drifted = [(200, 154, 100, 92), (350, 150, 100, 100), (500, 147, 100, 106)]
+    aligned, stats = _align_openings_to_line_grid(gray, drifted, (100, 80, 700, 520))
+    assert stats["horiz_lines"] >= 2
+    tops = [r[1] for r in aligned]
+    bots = [r[1] + r[3] for r in aligned]
+    assert max(tops) - min(tops) <= 4
+    assert max(bots) - min(bots) <= 4
+
+
+def test_occfacade_infers_occluded_symmetric_bay_and_clears_on_edit(tmp_path: Path):
+    from app.services.analysis.photo import _infer_occluded_bay_openings
+
+    h, w = 600, 800
+    occ_mask = np.zeros((h, w), dtype=np.uint8)
+    # Foliage covers right symmetric window bay around x=520..630, y=150..250
+    occ_mask[135:265, 510:645] = 255
+    bands = [[(170, 150, 100, 100)], [(170, 360, 100, 100), (530, 360, 100, 100)]]
+    inferred = _infer_occluded_bay_openings(bands, occ_mask, (h, w), fx0=120, fx1=680)
+    assert len(inferred) >= 1
+    assert inferred[0]["occluded_inferred"] is True
+    ix, _iy, iw, _ih = inferred[0]["rect"]
+    assert 480 <= ix <= 560 and iw >= 60
+
+
+def test_hf_segformer_pass2_integration_and_graceful_fallback(monkeypatch, tmp_path: Path):
+    import base64
+
+    from app.services.analysis import photo as photo_mod
+
+    photo_path = _make_synthetic_facade_photo(tmp_path / "hf_facade.png")
+    mask = np.zeros((160, 220), dtype=np.uint8)
+    mask[30:95, 70:150] = 255
+    _, mask_png = cv2.imencode(".png", mask)
+    b64_mask = base64.b64encode(mask_png.tobytes()).decode("ascii")
+
+    class _OkResp:
+        status_code = 200
+
+        def json(self):
+            return [{"label": "balcony", "score": 0.91, "mask": b64_mask}]
+
+    monkeypatch.setattr(photo_mod.get_settings(), "hf_token", "hf_test_token")
+    monkeypatch.setattr(photo_mod.httpx, "post", lambda *a, **k: _OkResp())
+    res_ok = analyze_photo(photo_path, facade="front", known_facade_width=10.0)
+    assert res_ok["method"] == "segformer_b0_line_grid_v6"
+    assert res_ok["findings"]["analysis_engine"] == "segformer_b0_line_grid_v6"
+
+    # Error/cold-start fallback -> local opencv_photo_v6 with zero errors
+    def _boom(*_a, **_k):
+        raise TimeoutError("HF cold start")
+
+    monkeypatch.setattr(photo_mod.httpx, "post", _boom)
+    res_fb = analyze_photo(photo_path, facade="front", known_facade_width=10.0)
+    assert res_fb["method"] == "opencv_photo_v6"
+    assert res_fb["findings"]["analysis_engine"] == "opencv_photo_v6"

@@ -53,6 +53,7 @@ function deriveBoxesFromInput(input: BuildingInput): PhotoOverlayBox[] {
       provenance: b.provenance === "USER_ENTERED" ? "USER_ENTERED" : "IMAGE_DERIVED",
       confidence: typeof b.confidence === "number" ? b.confidence : 0.45,
       modified: Boolean(b.modified),
+      occluded_inferred: Boolean(b.occluded_inferred),
     }));
   }
   const fbox = f?.detected_facade_box;
@@ -138,7 +139,7 @@ export function PhotoDetectionOverlay({
           if (drag.kind === "move") {
             const nx = clamp01(o.x + dx, 0, 1 - o.w);
             const ny = clamp01(o.y + dy, 0, 1 - o.h);
-            return { ...b, x: +nx.toFixed(4), y: +ny.toFixed(4), provenance: "USER_ENTERED", modified: true };
+            return { ...b, x: +nx.toFixed(4), y: +ny.toFixed(4), provenance: "USER_ENTERED", modified: true, occluded_inferred: false };
           }
           let { x, y, w, h } = o;
           const minS = 0.04;
@@ -166,6 +167,7 @@ export function PhotoDetectionOverlay({
             h: +h.toFixed(4),
             provenance: "USER_ENTERED",
             modified: true,
+            occluded_inferred: false,
           };
         }),
       );
@@ -206,7 +208,7 @@ export function PhotoDetectionOverlay({
 
   function updateBoxType(boxId: string, nextType: PhotoBoxType) {
     setBoxes((prev) =>
-      prev.map((b) => (b.id === boxId ? { ...b, type: nextType, provenance: "USER_ENTERED", modified: true } : b)),
+      prev.map((b) => (b.id === boxId ? { ...b, type: nextType, provenance: "USER_ENTERED", modified: true, occluded_inferred: false } : b)),
     );
   }
 
@@ -230,6 +232,7 @@ export function PhotoDetectionOverlay({
           provenance: b.provenance,
           confidence: b.confidence,
           modified: Boolean(b.modified || b.provenance === "USER_ENTERED"),
+          occluded_inferred: Boolean(b.occluded_inferred && b.provenance !== "USER_ENTERED"),
         })),
         facade_box: facadeBox,
         resync_structure: true,
@@ -252,6 +255,10 @@ export function PhotoDetectionOverlay({
 
   const aiCount = boxes.filter((b) => b.provenance === "IMAGE_DERIVED").length;
   const userCount = boxes.length - aiCount;
+  const rawEngine = String(input.analysis?.findings?.analysis_engine ?? input.analysis?.method ?? "");
+  const engineLabel = rawEngine.includes("segformer")
+    ? "Engine: SegFormer-B0 + Line Grid"
+    : "Engine: Line-Grid + Occlusion OpenCV v6";
 
   return (
     <div data-testid="photo-detection-overlay" className="space-y-2.5 rounded-xl border border-line bg-warm p-3">
@@ -275,6 +282,9 @@ export function PhotoDetectionOverlay({
       )}
 
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-charcoal-600">
+        <Badge data-testid="photo-engine-badge" tone={rawEngine.includes("segformer") ? "success" : "info"}>
+          {engineLabel}
+        </Badge>
         {confidenceScore !== null && (
           <Badge tone="info">
             <Sparkles className="size-3" /> Confidence {confidenceScore}%
@@ -345,6 +355,7 @@ export function PhotoDetectionOverlay({
         {boxes.map((b) => {
           const st = BOX_STYLES[b.type];
           const isSel = selected?.id === b.id;
+          const isOccluded = Boolean(b.occluded_inferred && b.provenance !== "USER_ENTERED");
           return (
             <div
               key={b.id}
@@ -353,7 +364,9 @@ export function PhotoDetectionOverlay({
               data-testid={`photo-box-${b.id}`}
               data-box-type={b.type}
               data-provenance={b.provenance}
-              aria-label={`${st.label} box on floor ${b.floor} (${b.provenance})`}
+              data-occluded-inferred={isOccluded ? "true" : undefined}
+              title={isOccluded ? "Inferred behind occlusion — click to confirm or delete" : undefined}
+              aria-label={`${st.label} box on floor ${b.floor} (${b.provenance})${isOccluded ? " occluded guess" : ""}`}
               onPointerDown={(ev) => {
                 ev.stopPropagation();
                 setSelectedId(b.id);
@@ -368,7 +381,7 @@ export function PhotoDetectionOverlay({
               }}
               className={cn(
                 "absolute cursor-move border-2 transition-colors focus:outline-none",
-                st.border,
+                isOccluded ? "border-dashed border-amber-500 bg-amber-300/20 hover:bg-amber-300/30" : st.border,
                 isSel && "z-20 ring-2 ring-white ring-offset-1",
               )}
               style={{
@@ -378,8 +391,13 @@ export function PhotoDetectionOverlay({
                 height: `${b.h * 100}%`,
               }}
             >
-              <span className={cn("pointer-events-none absolute left-0.5 top-0.5 rounded px-1 py-0.5 text-[9px] font-semibold leading-none", st.badge)}>
-                {st.label}
+              <span
+                className={cn(
+                  "pointer-events-none absolute left-0.5 top-0.5 rounded px-1 py-0.5 text-[9px] font-semibold leading-none",
+                  isOccluded ? "bg-amber-600 text-white" : st.badge,
+                )}
+              >
+                {isOccluded ? `${st.label} · Occluded guess` : st.label}
               </span>
 
               {isSel && !readOnly && (

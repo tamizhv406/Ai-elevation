@@ -154,8 +154,8 @@ const TONES = {
 };
 export type Tone = keyof typeof TONES;
 
-export function Badge({ children, tone = "neutral", title, className }: { children: ReactNode; tone?: Tone; title?: string; className?: string }) {
-  return <span title={title} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap", TONES[tone], className)}>{children}</span>;
+export function Badge({ children, tone = "neutral", title, className, "data-testid": testId }: { children: ReactNode; tone?: Tone; title?: string; className?: string; "data-testid"?: string }) {
+  return <span data-testid={testId} title={title} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap", TONES[tone], className)}>{children}</span>;
 }
 
 const PROV_TONE: Record<Provenance, Tone> = { user_confirmed: "success", measured: "info", model_import: "info", inferred: "warning" };

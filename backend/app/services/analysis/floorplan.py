@@ -690,6 +690,40 @@ def _detect_staircase_symbols(
     return None
 
 
+def _extract_ccomp_hole_rings(
+    walls_mask: np.ndarray,
+    *,
+    bbox: tuple[int, int, int, int],
+    front_edge: str,
+    filled_canvas: np.ndarray | None = None,
+    min_speckle_px: float = 30.0,
+) -> tuple[list[list[list[float]]], list[list[tuple[int, int]]]]:
+    """Clean-room CCOMP two-level hole extractor (morph close -> RETR_CCOMP -> speckle filter -> Douglas-Peucker)."""
+    h, w = walls_mask.shape[:2]
+    x, y, bw, bh = bbox
+    ck_in = max(9, int(min(h, w) * 0.04)) | 1
+    closed_in = cv2.morphologyEx(walls_mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (ck_in, ck_in)))
+    contours_in, hier_in = cv2.findContours(closed_in, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    courtyards_norm: list[list[list[float]]] = []
+    courtyard_px_list: list[list[tuple[int, int]]] = []
+    margin = max(20, int(min(bw, bh) * 0.05))
+    min_area = max(min_speckle_px, 0.012 * bw * bh)
+    if hier_in is not None:
+        for i, c in enumerate(contours_in):
+            if hier_in[0][i][3] != -1 and cv2.contourArea(c) >= min_area:
+                hx, hy, hbw, hbh = cv2.boundingRect(c)
+                if hx <= x + margin or hy <= y + margin or hx + hbw >= x + bw - margin or hy + hbh >= y + bh - margin:
+                    continue
+                if filled_canvas is not None:
+                    cv2.drawContours(filled_canvas, [c], -1, 0, thickness=cv2.FILLED)
+                hp = cv2.approxPolyDP(c, 0.015 * cv2.arcLength(c, True), True).reshape(-1, 2)
+                pts_px = [(int(px), int(py)) for px, py in hp]
+                if len(pts_px) >= 3:
+                    courtyard_px_list.append(pts_px)
+                    courtyards_norm.append([list(_transform_norm((px - x) / bw, (py - y) / bh, front_edge)) for px, py in pts_px])
+    return courtyards_norm, courtyard_px_list
+
+
 def analyze_floor_plan(
     path: Path,
     *,
@@ -777,24 +811,12 @@ def analyze_floor_plan(
     cv2.drawContours(filled_outer, [outline], -1, 255, thickness=cv2.FILLED)
     filled = filled_outer.copy()
 
-    ck_in = max(9, int(min(h, w) * 0.04)) | 1
-    closed_in = cv2.morphologyEx(walls_mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (ck_in, ck_in)))
-    contours_in, hier_in = cv2.findContours(closed_in, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
-    courtyards_norm: list[list[list[float]]] = []
-    courtyard_px_list: list[list[tuple[int, int]]] = []
-    margin = max(20, int(min(bw, bh) * 0.05))
-    if hier_in is not None:
-        for i, c in enumerate(contours_in):
-            if hier_in[0][i][3] != -1 and cv2.contourArea(c) >= 0.012 * bw * bh:
-                hx, hy, hbw, hbh = cv2.boundingRect(c)
-                if hx <= x + margin or hy <= y + margin or hx + hbw >= x + bw - margin or hy + hbh >= y + bh - margin:
-                    continue
-                cv2.drawContours(filled, [c], -1, 0, thickness=cv2.FILLED)
-                hp = cv2.approxPolyDP(c, 0.015 * cv2.arcLength(c, True), True).reshape(-1, 2)
-                pts_px = [(int(px), int(py)) for px, py in hp]
-                if len(pts_px) >= 3:
-                    courtyard_px_list.append(pts_px)
-                    courtyards_norm.append([list(_transform_norm((px - x) / bw, (py - y) / bh, front_edge)) for px, py in pts_px])
+    courtyards_norm, courtyard_px_list = _extract_ccomp_hole_rings(
+        walls_mask,
+        bbox=(x, y, bw, bh),
+        front_edge=front_edge,
+        filled_canvas=filled,
+    )
 
     rectangularity = float(cv2.contourArea(outline) / max(1, bw * bh))
     peri = cv2.arcLength(outline, True)

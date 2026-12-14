@@ -77,6 +77,10 @@ class Settings(BaseSettings):
     stability_api_key: str | None = None
     stability_api_url: str = "https://api.stability.ai/v2beta/stable-image/control/structure"
 
+    # Optional Hugging Face Inference API facade segmentation (2-pass SegFormer-B0 on rectified crop)
+    hf_token: str = ""
+    hf_facade_model: str = "Marco333/segformer-b0-facade-cmp"
+
     # Optional observability (Sentry & OpenTelemetry)
     sentry_dsn: str | None = None
     sentry_traces_sample_rate: float = 0.1

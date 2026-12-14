@@ -119,6 +119,8 @@ export interface ConditioningMapsCapture {
   normalImageBase64: string | null;
 }
 
+const INITIAL_CAMERA_POS: [number, number, number] = [20, 15, 20];
+
 export interface ViewerHandle {
   setView: (v: ViewPreset) => void;
   reset: () => void;
@@ -1778,9 +1780,9 @@ export const BuildingViewer = forwardRef<ViewerHandle, ViewerProps>(function Bui
             }}
           >
             {ortho ? (
-              <OrthographicCamera makeDefault position={[20, 15, 20]} zoom={20} near={-500} far={1000} />
+              <OrthographicCamera makeDefault position={INITIAL_CAMERA_POS} zoom={20} near={-500} far={1000} />
             ) : (
-              <PerspectiveCamera makeDefault position={[20, 15, 20]} fov={40} near={0.1} far={1000} />
+              <PerspectiveCamera makeDefault position={INITIAL_CAMERA_POS} fov={40} near={0.1} far={1000} />
             )}
             <Scene
               key={ortho ? "o" : "p"}

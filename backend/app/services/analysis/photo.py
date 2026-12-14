@@ -10,13 +10,19 @@ Photographs have perspective distortion and no scale. Therefore:
 """
 from __future__ import annotations
 
+import base64
+import logging
 import math
 from pathlib import Path
 
 import cv2
+import httpx
 import numpy as np
 
+from app.core.config import get_settings
+
 MAX_SIDE = 1400
+logger = logging.getLogger(__name__)
 
 
 def _load(path: Path) -> np.ndarray:
@@ -436,6 +442,260 @@ def _snap_indian_opening_metrics(
     )
 
 
+def _cluster_1d(vals: list[float], tol: float) -> list[float]:
+    """Cluster sorted 1D coordinates within tolerance into median guide lines."""
+    if not vals:
+        return []
+    ordered = sorted(vals)
+    groups: list[list[float]] = [[ordered[0]]]
+    for v in ordered[1:]:
+        if v - groups[-1][-1] <= tol:
+            groups[-1].append(v)
+        else:
+            groups.append([v])
+    return [float(np.median(g)) for g in groups]
+
+
+def _align_openings_to_line_grid(
+    gray: np.ndarray,
+    rects: list[tuple[int, int, int, int]],
+    roi_box: tuple[int, int, int, int],
+) -> tuple[list[tuple[int, int, int, int]], dict]:
+    """RTFP-inspired architectural line integration: snap noisy openings onto Hough sill/lintel & jamb grids."""
+    if not rects:
+        return [], {"horiz_lines": 0, "vert_lines": 0, "snapped_count": 0}
+    h, w = gray.shape[:2]
+    rx0, ry0, rx1, ry1 = roi_box
+    roi = gray[max(0, ry0):min(h, ry1), max(0, rx0):min(w, rx1)]
+    if roi.size == 0 or roi.shape[0] < 24 or roi.shape[1] < 24:
+        return list(rects), {"horiz_lines": 0, "vert_lines": 0, "snapped_count": 0}
+
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(roi)
+    edges = cv2.Canny(cv2.GaussianBlur(clahe, (3, 3), 0), 45, 140)
+    min_len = max(24, int(min(roi.shape[0], roi.shape[1]) * 0.12))
+    raw_lines = cv2.HoughLinesP(edges, 1, np.pi / 180, threshold=max(28, min_len // 2), minLineLength=min_len, maxLineGap=10)
+
+    ys_h: list[float] = []
+    xs_v: list[float] = []
+    if raw_lines is not None:
+        for ln in raw_lines.reshape(-1, 4):
+            lx1, ly1, lx2, ly2 = map(int, ln)
+            dx, dy = abs(lx2 - lx1), abs(ly2 - ly1)
+            if dx >= 24 and dy <= max(3, int(dx * 0.05)):
+                ys_h.append(float(ry0 + (ly1 + ly2) * 0.5))
+            elif dy >= 24 and dx <= max(3, int(dy * 0.05)):
+                xs_v.append(float(rx0 + (lx1 + lx2) * 0.5))
+
+    med_h = float(np.median([r[3] for r in rects]))
+    med_w = float(np.median([r[2] for r in rects]))
+    h_guides = _cluster_1d(ys_h, tol=max(6.0, med_h * 0.18))
+    v_guides = _cluster_1d(xs_v, tol=max(6.0, med_w * 0.18))
+
+    snap_y_tol = max(6.0, h * 0.024)
+    snap_x_tol = max(5.0, w * 0.020)
+    snapped_count = 0
+
+    # Pass 1: snap individual box edges to nearest dominant architectural Hough guide line
+    grid_rects: list[tuple[int, int, int, int]] = []
+    for x, y, bw, bh in rects:
+        nx0, ny0, nx1, ny1 = x, y, x + bw, y + bh
+        changed = False
+        if h_guides:
+            top_g = min(h_guides, key=lambda g: abs(g - y))
+            bot_g = min(h_guides, key=lambda g: abs(g - (y + bh)))
+            if abs(top_g - y) <= snap_y_tol and ny1 - int(round(top_g)) >= 12:
+                ny0 = int(round(top_g))
+                changed = True
+            if abs(bot_g - (y + bh)) <= snap_y_tol and int(round(bot_g)) - ny0 >= 12:
+                ny1 = int(round(bot_g))
+                changed = True
+        if v_guides:
+            left_g = min(v_guides, key=lambda g: abs(g - x))
+            right_g = min(v_guides, key=lambda g: abs(g - (x + bw)))
+            if abs(left_g - x) <= snap_x_tol and nx1 - int(round(left_g)) >= 10:
+                nx0 = int(round(left_g))
+                changed = True
+            if abs(right_g - (x + bw)) <= snap_x_tol and int(round(right_g)) - nx0 >= 10:
+                nx1 = int(round(right_g))
+                changed = True
+        if changed:
+            snapped_count += 1
+        grid_rects.append((max(0, nx0), max(0, ny0), max(8, nx1 - nx0), max(8, ny1 - ny0)))
+
+    # Pass 2: align horizontal floor sill & lintel bands across co-banded openings of similar height
+    aligned_out: list[tuple[int, int, int, int]] = []
+    bands = _bands(grid_rects, tol=med_h * 0.62)
+    band_snap_tol = max(6.0, med_h * 0.16)
+    for band in bands:
+        band_med_h = float(np.median([b[3] for b in band]))
+        win_like = [b for b in band if abs(b[3] - band_med_h) <= band_med_h * 0.35]
+        band_top = int(round(float(np.median([b[1] for b in win_like])))) if len(win_like) >= 2 else None
+        band_bot = int(round(float(np.median([b[1] + b[3] for b in win_like])))) if len(win_like) >= 2 else None
+        for x, y, bw, bh in band:
+            ny0, ny1 = y, y + bh
+            if band_top is not None and abs(y - band_top) <= band_snap_tol:
+                ny0 = band_top
+            if band_bot is not None and abs((y + bh) - band_bot) <= band_snap_tol:
+                ny1 = band_bot
+            if ny1 - ny0 >= 12:
+                aligned_out.append((x, ny0, bw, ny1 - ny0))
+            else:
+                aligned_out.append((x, y, bw, bh))
+
+    return aligned_out, {"horiz_lines": len(h_guides), "vert_lines": len(v_guides), "snapped_count": snapped_count}
+
+
+def _infer_occluded_bay_openings(
+    bands: list[list[tuple[int, int, int, int]]],
+    occlusion_mask: np.ndarray,
+    img_shape: tuple[int, int],
+    fx0: int,
+    fx1: int,
+) -> list[dict]:
+    """OccFacade-inspired clean-room bay completion: infer missing openings where foliage/gates occlude symmetric bays."""
+    if not bands or fx1 - fx0 < 40:
+        return []
+    h, w = img_shape
+    facade_mid = (fx0 + fx1) * 0.5
+    inferred: list[dict] = []
+    all_existing = [r for b in bands for r in b]
+
+    # Build reference column centers from every visible opening across floors
+    all_bays: list[tuple[int, int, int]] = []
+    for b in bands:
+        for rx, _ry, rw, rh in b:
+            all_bays.append((rx, rw, rh))
+
+    for fl, band in enumerate(bands):
+        band_y = int(round(float(np.median([r[1] for r in band]))))
+        band_w = int(round(float(np.median([r[2] for r in band]))))
+        band_h = int(round(float(np.median([r[3] for r in band]))))
+        candidates: list[tuple[int, int, int, int]] = []
+
+        # 1. Mirror visible bays symmetrically across facade centerline inside occlusion regions
+        for rx, ry, rw, rh in band:
+            cx = rx + rw * 0.5
+            mirrored_cx = facade_mid + (facade_mid - cx)
+            mx0 = int(round(mirrored_cx - rw * 0.5))
+            if mx0 >= fx0 - int(rw * 0.25) and mx0 + rw <= fx1 + int(rw * 0.25):
+                candidates.append((max(0, mx0), ry, rw, rh))
+
+        # 2. Periodic horizontal bay spacing if >=2 bays exist on the same band
+        if len(band) >= 2:
+            sb = sorted(band, key=lambda r: r[0])
+            cxs = [r[0] + r[2] * 0.5 for r in sb]
+            steps = [cxs[i + 1] - cxs[i] for i in range(len(cxs) - 1) if cxs[i + 1] - cxs[i] >= band_w * 1.1]
+            if steps:
+                step = float(np.median(steps))
+                for r in sb:
+                    for sign in (-1.0, 1.0):
+                        px0 = int(round(r[0] + sign * step))
+                        if px0 >= fx0 and px0 + band_w <= fx1:
+                            candidates.append((px0, band_y, band_w, band_h))
+
+        # 3. Cross-floor vertical column alignment from other floor bands
+        for ox, ow, oh in all_bays:
+            if ox >= fx0 and ox + ow <= fx1:
+                ch = band_h if band_h <= oh * 1.4 else int(round(min(oh, band_h)))
+                candidates.append((ox, band_y, ow, ch))
+
+        for cand in candidates:
+            cx, cy, cw, ch = cand
+            if cw < 12 or ch < 12 or cx + cw > w or cy + ch > h:
+                continue
+            if any(_iou(cand, ex) > 0.12 for ex in all_existing):
+                continue
+            if any(_iou(cand, item["rect"]) > 0.20 for item in inferred):
+                continue
+            patch = occlusion_mask[max(0, cy):min(h, cy + ch), max(0, cx):min(w, cx + cw)]
+            if patch.size == 0:
+                continue
+            occ_frac = float(np.count_nonzero(patch)) / float(patch.size)
+            if occ_frac >= 0.20:
+                inferred.append({"rect": cand, "floor": fl, "occluded_inferred": True, "confidence": 0.28})
+                all_existing.append(cand)
+                if len(inferred) >= 4:
+                    return inferred
+    return inferred
+
+
+def _run_hf_segformer_pass2(
+    img: np.ndarray,
+    roi_box: tuple[int, int, int, int],
+) -> tuple[list[dict], bool]:
+    """Optional Pass 2 Hugging Face Inference API call (Marco333/segformer-b0-facade-cmp) on rectified facade crop."""
+    cfg = get_settings()
+    token = (cfg.hf_token or "").strip()
+    model = (cfg.hf_facade_model or "").strip()
+    if not token or not model:
+        return [], False
+    rx0, ry0, rx1, ry1 = roi_box
+    crop = img[max(0, ry0):max(1, ry1), max(0, rx0):max(1, rx1)]
+    if crop.size == 0 or crop.shape[0] < 24 or crop.shape[1] < 24:
+        return [], False
+    ok, buf = cv2.imencode(".jpg", crop, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+    if not ok:
+        return [], False
+
+    url = f"https://router.huggingface.co/hf-inference/models/{model}"
+    try:
+        resp = httpx.post(
+            url,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "image/jpeg"},
+            content=buf.tobytes(),
+            timeout=6.0,
+        )
+        if resp.status_code != 200:
+            logger.debug("HF SegFormer Pass 2 skipped with HTTP %s", resp.status_code)
+            return [], False
+        segments = resp.json()
+        if not isinstance(segments, list):
+            return [], False
+    except Exception as exc:
+        logger.debug("HF SegFormer Pass 2 fallback triggered: %s", exc)
+        return [], False
+
+    ch, cw = crop.shape[:2]
+    crop_area = float(max(1, ch * cw))
+    out_boxes: list[dict] = []
+    for seg in segments:
+        if not isinstance(seg, dict):
+            continue
+        raw_lbl = str(seg.get("label") or "").lower()
+        if "window" in raw_lbl:
+            btype = "window"
+        elif "door" in raw_lbl or "shop" in raw_lbl:
+            btype = "door"
+        elif "balcon" in raw_lbl:
+            btype = "balcony"
+        else:
+            continue
+        b64_mask = seg.get("mask")
+        if not isinstance(b64_mask, str) or not b64_mask:
+            continue
+        try:
+            raw_bytes = base64.b64decode(b64_mask.split(",")[-1])
+            mask_arr = cv2.imdecode(np.frombuffer(raw_bytes, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+        except Exception:
+            continue
+        if mask_arr is None or mask_arr.size == 0:
+            continue
+        if mask_arr.shape[:2] != (ch, cw):
+            mask_arr = cv2.resize(mask_arr, (cw, ch), interpolation=cv2.INTER_NEAREST)
+        contours, _ = cv2.findContours((mask_arr > 127).astype(np.uint8) * 255, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        score = float(seg.get("score") or 0.52)
+        for c in contours:
+            bx, by, bw, bh = cv2.boundingRect(c)
+            if bw * bh < 0.0012 * crop_area or bw < 10 or bh < 10:
+                continue
+            out_boxes.append({
+                "rect": (rx0 + bx, ry0 + by, bw, bh),
+                "type": btype,
+                "confidence": round(min(0.55, max(0.35, score * 0.65)), 2),
+            })
+    return out_boxes, True
+
+
 def render_overlay_boxes_png(
     img: np.ndarray,
     *,
@@ -457,9 +717,13 @@ def render_overlay_boxes_png(
     for ob in overlay_boxes:
         ox, oy = int(ob["x"] * w), int(ob["y"] * h)
         obw, obh = max(4, int(ob["w"] * w)), max(4, int(ob["h"] * h))
-        color = (0, 165, 255) if ob["type"] == "door" else ((80, 185, 80) if ob["type"] == "balcony" else (225, 195, 35))
+        if ob.get("occluded_inferred"):
+            color = (30, 175, 245)
+        else:
+            color = (0, 165, 255) if ob["type"] == "door" else ((80, 185, 80) if ob["type"] == "balcony" else (225, 195, 35))
         cv2.rectangle(vis, (ox, oy), (ox + obw, oy + obh), color, 2)
-        cv2.putText(vis, f"F{ob.get('floor', 0)} {ob['type'][0].upper()}", (ox + 2, oy + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
+        tag = f"F{ob.get('floor', 0)} {ob['type'][0].upper()}{'*' if ob.get('occluded_inferred') else ''}"
+        cv2.putText(vis, tag, (ox + 2, oy + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
     for p in pillars or []:
         px = int(fx0 + p["x_frac"] * facade_w)
         pw = max(4, int(p["width_frac"] * facade_w))
@@ -512,6 +776,17 @@ def analyze_photo(
     if not rects and roi_box != (0, 0, w, h):
         rects = detect_rectangles(img, roi=(0, 0, w, roi_box[3]), green_mask=occlusion_mask)
 
+    seg_boxes, hf_used = _run_hf_segformer_pass2(img, roi_box)
+    seg_type_hints: list[tuple[tuple[int, int, int, int], str, float]] = []
+    for sb in seg_boxes:
+        srect = sb["rect"]
+        seg_type_hints.append((srect, sb["type"], float(sb["confidence"])))
+        if not any(_iou(srect, r) > 0.35 or _contains(r, srect) or _contains(srect, r) for r in rects):
+            rects.append(srect)
+
+    rects, line_grid_stats = _align_openings_to_line_grid(gray_full, rects, roi_box)
+    engine_name = "segformer_b0_line_grid_v6" if hf_used else "opencv_photo_v6"
+
     warnings = [
         "Photographs cannot give exact measurements without calibration; all values below are inferred.",
         *quality_warnings,
@@ -525,6 +800,8 @@ def analyze_photo(
         "image_size": {"width": w, "height": h},
         "facade": facade,
         "target_facade": norm_facade,
+        "analysis_engine": engine_name,
+        "line_grid": line_grid_stats,
         "rectangles_detected": len(rects),
         "perspective_corrected": perspective_corrected,
         "quality_warnings": quality_warnings,
@@ -546,7 +823,7 @@ def analyze_photo(
     if not rects:
         warnings.append("No window or door candidates were detected. Try a sharper, frontal, well-lit photo.")
         return {
-            "method": "opencv_photo_v5",
+            "method": engine_name,
             "summary": "No openings detected",
             "findings": {**findings, "openings": [], "detected_openings": [], "overlay_boxes": []},
             "warnings": warnings,
@@ -585,6 +862,16 @@ def analyze_photo(
     bands = _bands(rects, tol=med_h * 0.62)
     bands.reverse()  # bottom first -> floor 0
     floor_count = len(bands)
+
+    # OccFacade-inspired occlusion recovery across masked foliage/gate bays
+    occluded_items = _infer_occluded_bay_openings(bands, occlusion_mask, (h, w), fx0, fx1)
+    if occluded_items:
+        occ_msg = "Inferred behind occlusion — verify in Tap-to-Fix"
+        if occ_msg not in quality_warnings:
+            quality_warnings.append(occ_msg)
+        if occ_msg not in warnings:
+            warnings.append(occ_msg)
+
     floor_conf = round(0.32 + 0.08 * min(3.2, len(rects) / max(1, floor_count)), 2)
     findings["floor_count"] = {
         "value": floor_count, "provenance": "inferred", "confidence": floor_conf,
@@ -600,62 +887,86 @@ def analyze_photo(
     facade_conf = round(min(0.55, 0.36 + (0.09 if len(left_edges) and len(right_edges) else 0.0) + (0.07 if perspective_corrected else 0.0)), 2)
 
     box_seq = 0
+    band_entries: list[tuple[int, tuple[int, int, int, int], bool, float | None]] = []
     for fl, band in enumerate(bands):
-        for (x, y, bw, bh) in sorted(band):
-            ar = bh / max(1, bw)
-            touches_plinth = (y + bh) >= bottom_y - 0.18 * med_h
-            is_door = fl == 0 and touches_plinth and ar >= 1.45
-            patch = gray_full[max(0, y):min(h, y + bh), max(0, x):min(w, x + bw)]
-            patch_luma = float(np.median(patch)) if patch.size else facade_med_luma
-            # Wide horizontal shadowed upper balcony cavities (much wider than standard windows) classify as balcony
-            is_balcony_recess = fl >= 1 and bw >= facade_w * 0.26 and 0.25 <= ar <= 0.78 and patch_luma < facade_med_luma * 0.56
-            box_type = "door" if is_door else ("balcony" if is_balcony_recess else "window")
-            wf_snapped, snapped_h_m = _snap_indian_opening_metrics(box_type, bw, bh, facade_w, px_per_m)
+        for rect in sorted(band):
+            band_entries.append((fl, rect, False, None))
+    for item in occluded_items:
+        band_entries.append((int(item["floor"]), item["rect"], True, float(item["confidence"])))
 
+    for fl, (x, y, bw, bh), is_occ, occ_conf in band_entries:
+        ar = bh / max(1, bw)
+        touches_plinth = (y + bh) >= bottom_y - 0.18 * med_h
+        is_door = fl == 0 and touches_plinth and ar >= 1.45
+        patch = gray_full[max(0, y):min(h, y + bh), max(0, x):min(w, x + bw)]
+        patch_luma = float(np.median(patch)) if patch.size else facade_med_luma
+        # Wide horizontal shadowed upper balcony cavities (much wider than standard windows) classify as balcony
+        is_balcony_recess = fl >= 1 and bw >= facade_w * 0.26 and 0.25 <= ar <= 0.78 and patch_luma < facade_med_luma * 0.56
+        box_type = "door" if is_door else ("balcony" if is_balcony_recess else "window")
+        seg_match = max(
+            ((_iou((x, y, bw, bh), sr), stype, sconf) for sr, stype, sconf in seg_type_hints),
+            key=lambda t: t[0],
+            default=(0.0, box_type, 0.0),
+        )
+        if not is_occ and seg_match[0] >= 0.35:
+            box_type = seg_match[1]
+            is_door = box_type == "door"
+        wf_snapped, snapped_h_m = _snap_indian_opening_metrics(box_type, bw, bh, facade_w, px_per_m)
+
+        if is_occ and occ_conf is not None:
+            conf = occ_conf
+        else:
             base_conf = 0.50 if perspective_corrected else 0.40
+            if hf_used and seg_match[0] >= 0.35:
+                base_conf = max(base_conf, seg_match[2])
             if sharpness >= 80:
                 base_conf += 0.04
             conf = round(min(0.55, base_conf), 2)
 
-            box_seq += 1
-            overlay_boxes.append({
-                "id": f"pb_{box_seq}",
-                "x": round(x / max(1, w), 4),
-                "y": round(y / max(1, h), 4),
-                "w": round(bw / max(1, w), 4),
-                "h": round(bh / max(1, h), 4),
-                "type": box_type,
+        box_seq += 1
+        ob_item: dict = {
+            "id": f"pb_{box_seq}",
+            "x": round(x / max(1, w), 4),
+            "y": round(y / max(1, h), 4),
+            "w": round(bw / max(1, w), 4),
+            "h": round(bh / max(1, h), 4),
+            "type": box_type,
+            "floor": fl,
+            "provenance": "IMAGE_DERIVED",
+            "confidence": conf,
+        }
+        if is_occ:
+            ob_item["occluded_inferred"] = True
+        overlay_boxes.append(ob_item)
+
+        if box_type == "balcony":
+            inferred_balconies.append({
+                "facade": norm_facade,
                 "floor": fl,
-                "provenance": "IMAGE_DERIVED",
+                "x_frac": round(max(0.0, (x - fx0) / facade_w), 4),
+                "width_frac": round(min(1.0, bw / facade_w), 4),
+                "depth_m": 1.2,
+                "kind": "recessed",
                 "confidence": conf,
             })
+            continue
 
-            if box_type == "balcony":
-                inferred_balconies.append({
-                    "facade": norm_facade,
-                    "floor": fl,
-                    "x_frac": round(max(0.0, (x - fx0) / facade_w), 4),
-                    "width_frac": round(min(1.0, bw / facade_w), 4),
-                    "depth_m": 1.2,
-                    "kind": "recessed",
-                    "confidence": conf,
-                })
-                continue
-
-            subtype = "main_entrance_door" if is_door else ("double_window" if wf_snapped >= 0.14 else "single_window")
-            o = {
-                "facade": norm_facade, "floor": fl, "type": box_type, "subtype": subtype,
-                "x_frac": round(max(0.0, (x - fx0) / facade_w), 4),
-                "width_frac": wf_snapped,
-                "sill_m": 0.0 if box_type == "door" else 0.9,
-                "confidence": conf,
-                "verification_status": "detected",
-                "evidence_source": f"photo_{facade}",
-                "height_known": bool(px_per_m),
-            }
-            if snapped_h_m is not None:
-                o["height_m"] = snapped_h_m
-            openings.append(o)
+        subtype = "main_entrance_door" if is_door else ("double_window" if wf_snapped >= 0.14 else "single_window")
+        o = {
+            "facade": norm_facade, "floor": fl, "type": box_type, "subtype": subtype,
+            "x_frac": round(max(0.0, (x - fx0) / facade_w), 4),
+            "width_frac": wf_snapped,
+            "sill_m": 0.0 if box_type == "door" else 0.9,
+            "confidence": conf,
+            "verification_status": "detected",
+            "evidence_source": f"photo_{facade}",
+            "height_known": bool(px_per_m),
+        }
+        if is_occ:
+            o["occluded_inferred"] = True
+        if snapped_h_m is not None:
+            o["height_m"] = snapped_h_m
+        openings.append(o)
 
     findings["openings"] = openings
     findings["detected_openings"] = openings
@@ -732,7 +1043,7 @@ def analyze_photo(
         extras.append("perspective rectified")
     extra_txt = (" (" + ", ".join(extras) + ")") if extras else ""
     return {
-        "method": "opencv_photo_v5",
+        "method": engine_name,
         "summary": f"{len(openings)} opening candidates in {floor_count} row(s) on the {facade} view{extra_txt}.",
         "findings": findings,
         "warnings": warnings,

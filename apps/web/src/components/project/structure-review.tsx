@@ -562,6 +562,19 @@ export function StructureReview() {
             )}
             {canEdit && (
               <>
+                {photos.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<Eye className="size-3.5 text-bronze" />}
+                    onClick={() => {
+                      const target = photos.find((p) => p.status === "analyzed") ?? photos[0];
+                      if (target) setPhotoPreview({ input: target, overlay: false });
+                    }}
+                  >
+                    Edit Photo Boxes (Tap-to-Fix)
+                  </Button>
+                )}
                 <Button size="sm" variant="secondary" icon={<RefreshCw className="size-3.5" />} onClick={() => void executeRebuild3D(false, true)}>
                   Rebuild 3D
                 </Button>

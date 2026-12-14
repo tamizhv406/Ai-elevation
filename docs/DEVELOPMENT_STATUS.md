@@ -127,3 +127,12 @@ The web UI **is** exercised in a real browser by an automated Playwright suite (
 7. Analysis improvements: install/benchmark Tesseract or trained segmentation model (e.g. CubiCasa5k / YOLO) for raster OCR and symbol detection against real architectural drawings.
 8. 3D import conversion into editable geometry; CAD conversion (IfcOpenShell, ODA/Blender) with tests per format.
 9. Payment integration for subscription plans.
+
+## 8. Open-Source Facade & Floorplan Audit (Clean-Room + Render 512 MB Free-Tier Guard)
+
+| Source | License | Core Technique Inspected | Production & Render 512 MB RAM Audit | Integration Strategy |
+| --- | --- | --- | --- | --- |
+| `Yytsi/floorplan-to-3d` | **MIT** | CubiCasa5K ResNet-34 UNet + OpenCV `MORPH_CLOSE`, `cv2.RETR_CCOMP` two-level hole hierarchy, `cv2.approxPolyDP` (Douglas-Peucker), speckle filtering (`MIN_POLYGON_AREA_PX = 30.0`) | PyTorch ResNet weights exceed Render 512 MB free-tier RAM; OpenCV `RETR_CCOMP` + Douglas-Peucker post-processing uses `< 5 MB` | Clean-room OpenCV `_extract_ccomp_hole_rings` + speckle filtering inside `floorplan.py` |
+| `Marco333/segformer-b0-facade-cmp` | **MIT** | SegFormer-B0 (~3.7M params) fine-tuned on CMP Facade Dataset (`window`, `door`, `balcony`, `facade_wall`, `vegetation_occluder`), 2-pass rectified facade ROI segmentation | Local PyTorch/Transformers would bloat Docker/Render memory; optional Hugging Face Inference API via existing `httpx` keeps RAM overhead zero | Optional Pass 2 via `httpx` when `HF_TOKEN` is configured (`hf_facade_model`), with automatic fallback to `opencv_photo_v6` |
+| `yueyisui/OccFacade` | **No LICENSE file** (Academic repo) | Occlusion-aware facade parsing with directional kernels & occluded region bay completion | Restricted/unlicensed PyTorch weights cannot be vendored or run in 512 MB RAM | Zero code copied; clean-room periodic/symmetric bay spacing inference behind `occlusion_mask` flagged as `occluded_inferred` |
+| `wbw520/RTFP` | **No LICENSE file** (Academic repo) | Vision Transformer + LSD architectural line heatmap fusion | Unlicensed + CUDA/timm dependency incompatible with Render free tier | Zero code copied; clean-room OpenCV `HoughLinesP` horizontal sill/lintel & vertical jamb grid snapping (`_align_openings_to_line_grid`) |

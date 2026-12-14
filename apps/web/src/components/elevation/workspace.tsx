@@ -13,8 +13,8 @@ import {
 } from "@aes/shared";
 import {
   AlignCenter, Box, Camera, Check, CheckCircle2, ChevronDown, Compass, Copy, Download, Eye, EyeOff, Grid3x3, Heart,
-  History, Home, ImageDown, Layers, Loader2, Lock, Maximize2, MessageSquare, Minimize2, Moon, Palette, Redo2, RefreshCw,
-  RotateCcw, Save, ShieldCheck, Sparkles, Sun, Trash2, Undo2, Unlock, X,
+  History, Home, ImageDown, Layers, Loader2, Lock, Maximize2, MessageSquare, Minimize2, Moon, Palette, Plus, Redo2, RefreshCw,
+  RotateCcw, RotateCw, Save, ShieldCheck, Sparkles, Sun, Trash2, Undo2, Unlock, X,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -83,6 +83,14 @@ const PALETTE_SLOTS: { key: Zone; label: string }[] = [
   { key: "window_frames", label: "Window frame" },
   { key: "railing", label: "Railing" },
   { key: "plinth", label: "Base / Plinth" },
+];
+const QUICK_PAINT_SWATCHES: { label: string; zone: Zone; hex: string }[] = [
+  { label: "Warm Ivory walls", zone: "walls_primary", hex: "#F4F1EA" },
+  { label: "Crisp White walls", zone: "walls_primary", hex: "#FFFFFF" },
+  { label: "Sandstone walls", zone: "walls_primary", hex: "#D9CDB7" },
+  { label: "Terracotta accent", zone: "accent", hex: "#B5603F" },
+  { label: "Teak Wood accent", zone: "accent", hex: "#8B5A2B" },
+  { label: "Charcoal Slate accent", zone: "accent", hex: "#2E3238" },
 ];
 
 let elementSeq = 0;
@@ -1548,7 +1556,80 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
     { v: "info", label: "Details", icon: Layers },
   ];
 
-  const selectedSurfaceZone = selected?.startsWith("surface:") ? selected.split(":")[2] : null;
+  const selectedSurfaceZone = selected?.startsWith("surface:") ? (selected.split(":")[2] as Zone) : null;
+  const activeQuickMood: LightingMood | null =
+    (["daylight", "golden", "dusk"] as LightingMood[]).find(
+      (m) =>
+        LIGHTING_MOODS[m].state.night === lighting.night &&
+        Math.abs(LIGHTING_MOODS[m].state.elevation - lighting.elevation) <= 2 &&
+        Math.abs(LIGHTING_MOODS[m].state.azimuth - lighting.azimuth) <= 4,
+    ) ?? null;
+
+  const openAddDesignPicker = () => {
+    setStudioMode("pro");
+    setTab("elements");
+    setTimeout(() => {
+      const picker = document.querySelector<HTMLElement>('[data-testid="architectural-symbol-picker"]');
+      picker?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      picker?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+    }, 60);
+  };
+
+  const openMoreColors = () => {
+    setStudioMode("pro");
+    setTab("materials");
+    sideScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const toggleQuickRoof = () => {
+    if (readOnly) return;
+    if (effRoofProfile === "flat") {
+      h.set((d) => {
+        d.roof_override = {
+          profile: "gable",
+          pitch_deg: effPitch > 8 ? effPitch : 24,
+          overhang_m: effOverhang > 0.2 ? effOverhang : 0.45,
+          ridge_trim: true,
+        };
+        const clayRoof = materials.find((m) => m.category === "roofing" && /terracotta|mangalore|clay/i.test(m.name));
+        if (clayRoof) d.zones.roof = clayRoof.code;
+        return d;
+      });
+    } else {
+      updateRoofOverride({ profile: "flat", pitch_deg: 0 });
+    }
+  };
+
+  const rotateSelectedEl = (deltaDeg: number) => {
+    if (readOnly || !selectedEl || selectedEl.locked) return;
+    h.set((d) => {
+      const target = d.elements.find((x) => x.id === selectedEl.id);
+      if (!target || target.locked) return d;
+      const raw = Math.round(((target.rotation_deg ?? 0) + deltaDeg) * 10) / 10;
+      target.rotation_deg = raw > 180 ? raw - 360 : raw < -180 ? raw + 360 : raw;
+      return d;
+    });
+  };
+
+  const resizeSelectedEl = (deltaM: number) => {
+    if (readOnly || !selectedEl || selectedEl.locked) return;
+    h.set((d) => {
+      const target = d.elements.find((x) => x.id === selectedEl.id);
+      if (!target || target.locked) return d;
+      const nextW = Math.round(Math.max(0.25, Math.min(facadeLength(g, target.facade) * 0.8, target.width + deltaM)) * 100) / 100;
+      const nextH = Math.round(Math.max(0.2, Math.min(wallHeight(g), target.height + deltaM * 0.8)) * 100) / 100;
+      const clamped = clampElementToClearance(g, { ...target, width: nextW, height: nextH });
+      Object.assign(target, clamped);
+      return d;
+    });
+  };
+
+  const contextualZoneMats = selectedSurfaceZone
+    ? materials.filter((m) => (ZONE_CATEGORIES[selectedSurfaceZone] ?? []).includes(m.category)).slice(0, 5)
+    : [];
+  const contextualElementMats = selectedEl
+    ? materials.filter((m) => ["wood", "stone", "metal", "cladding", "glass", "paint"].includes(m.category)).slice(0, 4)
+    : [];
 
   return (
     <div className="space-y-4">
@@ -1654,7 +1735,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
         </aside>
 
         {/* CENTRE: Large Interactive 3D Elevation Preview */}
-        <div className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -1894,7 +1975,138 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
             />
           )}
 
-          <div ref={frame} className={cn("relative overflow-hidden rounded-[var(--radius-card)] border border-line bg-mist", fullscreen ? "h-screen rounded-none" : "h-[62vh] min-h-[420px]")}>
+          {!viewingVersion && (
+            <div
+              data-testid="main-quick-edit-dock"
+              className="flex flex-wrap items-center justify-between gap-1.5 rounded-[var(--radius-card)] border border-line bg-white px-2.5 py-1.5 shadow-[var(--shadow-card)]"
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                {!readOnly && (
+                  <>
+                    <div className="flex items-center gap-1" role="group" aria-label="Quick wall and accent colours">
+                      <span className="text-[11px] font-semibold text-charcoal-500">Paint:</span>
+                      {QUICK_PAINT_SWATCHES.map((sw) => {
+                        const curHex = shownDesign.palette?.[sw.zone];
+                        const active = curHex?.toLowerCase() === sw.hex.toLowerCase();
+                        return (
+                          <button
+                            key={sw.label}
+                            type="button"
+                            title={sw.label}
+                            aria-label={sw.label}
+                            aria-pressed={active}
+                            onClick={() =>
+                              h.set((d) => {
+                                d.palette = { ...(d.palette ?? {}), [sw.zone]: sw.hex };
+                                return d;
+                              })
+                            }
+                            className={cn(
+                              "size-4 rounded-full border transition-transform hover:scale-110",
+                              active ? "border-charcoal ring-2 ring-bronze/50" : "border-line",
+                            )}
+                            style={{ background: sw.hex }}
+                          />
+                        );
+                      })}
+                      <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px]" onClick={openMoreColors}>
+                        More Colors
+                      </Button>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="h-6 px-2 text-[11px]"
+                      icon={<Plus className="size-3 text-bronze" />}
+                      onClick={openAddDesignPicker}
+                    >
+                      + Add Design
+                    </Button>
+                  </>
+                )}
+                <div className="flex items-center gap-0.5 rounded-lg bg-mist p-0.5" role="group" aria-label="Quick scene atmosphere">
+                  {(["daylight", "golden", "dusk"] as LightingMood[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-label={`Quick atmosphere: ${LIGHTING_MOODS[m].label}`}
+                      aria-pressed={activeQuickMood === m}
+                      onClick={() => setLighting(LIGHTING_MOODS[m].state)}
+                      className={cn(
+                        "rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                        activeQuickMood === m ? "bg-white text-charcoal shadow-xs" : "text-charcoal-600 hover:text-charcoal",
+                      )}
+                    >
+                      {LIGHTING_MOODS[m].label}
+                    </button>
+                  ))}
+                </div>
+                {!readOnly && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-6 px-2 text-[11px]"
+                    aria-label="Toggle roof profile (Flat Parapet / Sloped Roof)"
+                    onClick={toggleQuickRoof}
+                    icon={<Home className="size-3 text-bronze" />}
+                  >
+                    {effRoofProfile === "flat" ? "Flat Parapet" : "Sloped Roof"}
+                  </Button>
+                )}
+              </div>
+
+              {canEdit && !viewingVersion && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-1.5 text-[11px]"
+                    aria-label="Quick dock undo"
+                    disabled={!h.canUndo}
+                    onClick={h.undo}
+                    icon={<Undo2 className="size-3" />}
+                  >
+                    Undo
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-1.5 text-[11px]"
+                    aria-label="Quick dock redo"
+                    disabled={!h.canRedo}
+                    onClick={h.redo}
+                    icon={<Redo2 className="size-3" />}
+                  >
+                    Redo
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-6 px-2 text-[11px]"
+                    aria-label="Quick dock photoreal"
+                    loading={photorealCapturing}
+                    disabled={(!viewerReady && !viewerFallback) || photorealCapturing}
+                    onClick={() => void openPhotorealStudio()}
+                    icon={<Sparkles className="size-3 text-bronze" />}
+                  >
+                    Photoreal
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-6 px-2 text-[11px]"
+                    aria-label="Quick dock save"
+                    disabled={!h.dirty}
+                    onClick={() => setSaveOpen(true)}
+                    icon={<Save className="size-3" />}
+                  >
+                    Save
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div ref={frame} className={cn("relative overflow-hidden rounded-[var(--radius-card)] border border-line bg-mist", fullscreen ? "h-screen rounded-none" : "h-[56vh] min-h-[420px]")}>
             <LazyViewer
               ref={viewer}
               onReadyChange={setViewerReady}
@@ -2023,6 +2235,180 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
             </div>
             {viewingVersion && (
               <div className="absolute bottom-3 right-3"><Button size="sm" onClick={() => setViewingVersion(null)}>Back to current version</Button></div>
+            )}
+            {!readOnly && !copilotPreview && !moveDragState && (selectedEl || selectedSurfaceZone) && (
+              <div
+                data-testid="contextual-edit-bar"
+                role="toolbar"
+                aria-label={selectedEl ? "Selected element quick controls" : "Selected surface quick controls"}
+                onPointerDown={(ev) => ev.stopPropagation()}
+                className="animate-canva-pop absolute bottom-14 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-2xl border border-line bg-white/95 px-2.5 py-1.5 text-xs shadow-[0_8px_28px_rgba(34,45,61,0.16)] backdrop-blur-md sm:bottom-3"
+              >
+                {selectedEl ? (
+                  <>
+                    <span className="max-w-[140px] truncate px-1 font-semibold text-charcoal">
+                      {ELEMENT_LABEL[selectedEl.type] ?? selectedEl.type} · F{selectedEl.floor ?? 0}
+                    </span>
+                    <div aria-hidden className="h-4 w-px bg-line" />
+                    <button
+                      type="button"
+                      title="Rotate -15°"
+                      aria-label="Context rotate left 15 degrees"
+                      disabled={Boolean(selectedEl.locked)}
+                      onClick={() => rotateSelectedEl(-15)}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-charcoal-700 hover:bg-mist disabled:opacity-40"
+                    >
+                      <RotateCcw className="size-3.5" />
+                      <span>-15°</span>
+                    </button>
+                    <button
+                      type="button"
+                      title="Rotate +15°"
+                      aria-label="Context rotate right 15 degrees"
+                      disabled={Boolean(selectedEl.locked)}
+                      onClick={() => rotateSelectedEl(15)}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-charcoal-700 hover:bg-mist disabled:opacity-40"
+                    >
+                      <RotateCw className="size-3.5" />
+                      <span>+15°</span>
+                    </button>
+                    <button
+                      type="button"
+                      title="Shrink (-0.2m)"
+                      aria-label="Context shrink element"
+                      disabled={Boolean(selectedEl.locked)}
+                      onClick={() => resizeSelectedEl(-0.2)}
+                      className="inline-flex h-7 items-center rounded-lg px-2 font-semibold text-charcoal-700 hover:bg-mist disabled:opacity-40"
+                    >
+                      -Size
+                    </button>
+                    <button
+                      type="button"
+                      title="Enlarge (+0.2m)"
+                      aria-label="Context enlarge element"
+                      disabled={Boolean(selectedEl.locked)}
+                      onClick={() => resizeSelectedEl(0.2)}
+                      className="inline-flex h-7 items-center rounded-lg px-2 font-semibold text-charcoal-700 hover:bg-mist disabled:opacity-40"
+                    >
+                      +Size
+                    </button>
+                    <div aria-hidden className="h-4 w-px bg-line" />
+                    <button
+                      type="button"
+                      title="Duplicate"
+                      aria-label="Context duplicate element"
+                      onClick={() => duplicateElement(selectedEl.id)}
+                      className="inline-flex size-7 items-center justify-center rounded-lg text-charcoal-600 hover:bg-mist"
+                    >
+                      <Copy className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title={selectedEl.visible === false ? "Show" : "Hide"}
+                      aria-label={selectedEl.visible === false ? "Context show element" : "Context hide element"}
+                      onClick={() => toggleElementVisible(selectedEl.id)}
+                      className="inline-flex size-7 items-center justify-center rounded-lg text-charcoal-600 hover:bg-mist"
+                    >
+                      {selectedEl.visible === false ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      title={selectedEl.locked ? "Unlock" : "Lock"}
+                      aria-label={selectedEl.locked ? "Context unlock element" : "Context lock element"}
+                      onClick={() => toggleElementLock(selectedEl.id)}
+                      className={cn(
+                        "inline-flex size-7 items-center justify-center rounded-lg",
+                        selectedEl.locked ? "bg-amber-100 text-amber-800" : "text-charcoal-600 hover:bg-mist",
+                      )}
+                    >
+                      {selectedEl.locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
+                    </button>
+                    {contextualElementMats.length > 0 && (
+                      <div className="flex items-center gap-1 pl-0.5">
+                        {contextualElementMats.map((m) => (
+                          <button
+                            key={m.code}
+                            type="button"
+                            disabled={Boolean(selectedEl.locked)}
+                            title={m.name}
+                            aria-label={`Apply ${m.name} to element`}
+                            onClick={() =>
+                              h.set((d) => {
+                                const target = d.elements.find((x) => x.id === selectedEl.id);
+                                if (target && !target.locked) {
+                                  target.material = m.code;
+                                  delete target.color;
+                                }
+                                return d;
+                              })
+                            }
+                            className={cn(
+                              "size-4 rounded-full border transition-transform hover:scale-110 disabled:opacity-40",
+                              selectedEl.material === m.code ? "border-charcoal ring-1 ring-bronze" : "border-line",
+                            )}
+                            style={{ background: m.color_hex }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      title={selectedEl.locked ? "Unlock to remove" : "Remove item"}
+                      aria-label="Context remove item"
+                      disabled={Boolean(selectedEl.locked)}
+                      onClick={() => deleteElement(selectedEl.id)}
+                      className="inline-flex size-7 items-center justify-center rounded-lg text-charcoal-500 hover:bg-red-50 hover:text-[#DC2626] disabled:opacity-40"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </>
+                ) : selectedSurfaceZone ? (
+                  <>
+                    <span className="px-1 font-semibold text-charcoal">
+                      {ZONE_LABEL[selectedSurfaceZone]}
+                    </span>
+                    <div aria-hidden className="h-4 w-px bg-line" />
+                    {contextualZoneMats.map((m) => (
+                      <button
+                        key={m.code}
+                        type="button"
+                        title={m.name}
+                        aria-label={`Apply ${m.name} to ${ZONE_LABEL[selectedSurfaceZone]}`}
+                        onClick={() =>
+                          h.set((d) => {
+                            d.zones[selectedSurfaceZone] = m.code;
+                            if (d.palette) delete d.palette[selectedSurfaceZone];
+                            return d;
+                          })
+                        }
+                        className={cn(
+                          "size-5 rounded-full border transition-transform hover:scale-110",
+                          shownDesign.zones[selectedSurfaceZone] === m.code ? "border-charcoal ring-2 ring-bronze/50" : "border-line",
+                        )}
+                        style={{ background: m.color_hex }}
+                      />
+                    ))}
+                    <label className="flex items-center gap-1 pl-1 text-[11px] text-charcoal-600">
+                      <span>Tint</span>
+                      <input
+                        type="color"
+                        aria-label={`Quick tint ${ZONE_LABEL[selectedSurfaceZone]}`}
+                        value={shownDesign.palette?.[selectedSurfaceZone] ?? materials.find((m) => m.code === shownDesign.zones[selectedSurfaceZone])?.color_hex ?? "#F4F1EA"}
+                        onChange={(ev) =>
+                          h.set((d) => {
+                            d.palette = { ...(d.palette ?? {}), [selectedSurfaceZone]: ev.target.value };
+                            return d;
+                          })
+                        }
+                        className="h-5 w-6 cursor-pointer rounded border border-line"
+                      />
+                    </label>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={openMoreColors}>
+                      All Materials
+                    </Button>
+                  </>
+                ) : null}
+              </div>
             )}
           </div>
           {problems.length > 0 && !readOnly && (
