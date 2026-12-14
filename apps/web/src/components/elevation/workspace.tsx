@@ -6,7 +6,7 @@ import {
   createDesignHistory, deleteUnlockedElement, duplicateElementIntoClearStrip, facadeLength, findSymbolSpec, floorBase,
   formatDateTime, pushDesignHistory, pushRecentCopilotPrompt, redoDesignHistory, slugStyle, structureToHomeScene,
   styleTransferToPreviewProposal, undoDesignHistory, wallHeight,
-  type ClimateZone, type Comment, type CopilotBudgetTier, type CopilotFacadeScope, type CopilotLightingMood,
+  type ClimateZone, type Comment, type CopilotBudgetTier, type CopilotCreativityLevel, type CopilotFacadeScope, type CopilotLightingMood,
   type DesignElement, type DesignHistoryState, type DropPlacementResult, type ElementType, type ElevationDesign,
   type ElevationDetail, type ExtendedPreviewProposal, type Facade, type FacingDirection, type Material, type ParapetConfig,
   type ParapetStyle, type RoofOverride, type RoofType, type StyleTransferResponse, type SymbolSpec, type Zone,
@@ -46,6 +46,7 @@ import { DecisionDialog, type DecisionKind } from "./decision";
 import { FacadeAdvisorPanel } from "./facade-advisor";
 import { renderFacade2DSnapshotDataUrl } from "./facade-preview-2d";
 import { PhotorealStudioModal } from "./photoreal-studio";
+import { SimpleModePanel, type SimpleMakeoverPreset } from "./simple-mode-panel";
 import { StyleTransferModal } from "./style-transfer-panel";
 import { ArchitecturalSymbolPicker } from "./symbol-picker";
 
@@ -258,7 +259,11 @@ function ElementEditor({
     </label>
   );
 
-  const isLouver = el.type === "vertical_fins" || el.type === "horizontal_louvers";
+  const isLouver =
+    el.type === "vertical_fins" ||
+    el.type === "horizontal_louvers" ||
+    el.type === "water_tank_screen" ||
+    el.type === "ac_louver_screen";
   const isCladding = el.type === "cladding_panel" || el.type === "feature_wall";
   const isCanopy = el.type === "canopy" || el.type === "pergola";
   const isJaali = el.type === "jaali_screen" || el.type === "cnc_screen";
@@ -517,6 +522,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
   const [lighting, setLighting] = useState<LightingState>(DEFAULT_LIGHTING);
   const [lightPanel, setLightPanel] = useState(false);
   const [tab, setTab] = useState<PanelTab>(canEdit ? "materials" : "info");
+  const [studioMode, setStudioMode] = useState<"simple" | "pro">("pro");
   const [selected, setSelected] = useState<string | null>(null);
   const [viewingVersion, setViewingVersion] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -550,6 +556,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
   const [copilotPrompt, setCopilotPrompt] = useState("");
   const [copilotScope, setCopilotScope] = useState<CopilotFacadeScope>("front");
   const [copilotBudget, setCopilotBudget] = useState<CopilotBudgetTier>(initial.budget ?? "standard");
+  const [copilotCreativity, setCopilotCreativity] = useState<CopilotCreativityLevel>("balanced");
   const [copilotLoading, setCopilotLoading] = useState(false);
   const [recentPrompts, setRecentPrompts] = useState<string[]>([]);
   const [copilotPreview, setCopilotPreview] = useState<{
@@ -637,6 +644,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
           facade_scope: copilotScope,
           budget: copilotBudget,
           budget_tier: copilotBudget,
+          creativity_level: copilotCreativity,
         });
         setRecentPrompts((prev) => pushRecentCopilotPrompt(prev, text));
         setCopilotPreview({
@@ -657,7 +665,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
         setCopilotLoading(false);
       }
     },
-    [readOnly, copilotLoading, copilotPrompt, copilotPreview, h.design, lighting, e.id, copilotScope, copilotBudget, toast],
+    [readOnly, copilotLoading, copilotPrompt, copilotPreview, h.design, lighting, e.id, copilotScope, copilotBudget, copilotCreativity, toast],
   );
 
   const keepCopilot = useCallback(() => {
@@ -1221,6 +1229,13 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
       wall_sconce: { x: 0.5, width: spec.defaultSize.width, y: g.plinth_height + 1.75, height: spec.defaultSize.height, depth: spec.defaultSize.depth, material: spec.defaultMaterial },
       nameplate_plaque: { x: 0.5, width: spec.defaultSize.width, y: g.plinth_height + 1.4, height: spec.defaultSize.height, depth: spec.defaultSize.depth, material: spec.defaultMaterial },
       parapet_decor: { x: 0.4, width: Math.max(1.2, L - 0.8), y: top + (g.roof.parapet_height ?? 0.9) - 0.05, height: 0.55, depth: 0.14, count: 10, material: h.design.zones.accent },
+      compound_wall_gate: { x: 0, width: Math.min(spec.defaultSize.width, L), y: 0, height: spec.defaultSize.height, depth: spec.defaultSize.depth, material: spec.defaultMaterial },
+      parking_pergola: { x: 0.2, width: Math.min(spec.defaultSize.width, L - 0.4), y: g.plinth_height, height: spec.defaultSize.height, depth: spec.defaultSize.depth, count: 7, bracket_style: "cantilever", material: spec.defaultMaterial },
+      rooftop_solar_array: { x: Math.max(0.2, (L - Math.min(spec.defaultSize.width, L - 0.4)) / 2), width: Math.min(spec.defaultSize.width, L - 0.4), y: top + (g.roof.parapet_height ?? 0.9), height: spec.defaultSize.height, depth: spec.defaultSize.depth, count: 6, material: spec.defaultMaterial },
+      water_tank_screen: { x: Math.max(0.2, L - Math.min(spec.defaultSize.width, L - 0.4) - 0.3), width: Math.min(spec.defaultSize.width, L - 0.4), y: top, height: spec.defaultSize.height, depth: spec.defaultSize.depth, count: 8, material: spec.defaultMaterial },
+      ac_louver_screen: { x: 0.35, width: spec.defaultSize.width, y: y0 + 1.4, height: spec.defaultSize.height, depth: spec.defaultSize.depth, count: 6, material: spec.defaultMaterial },
+      balcony_planter_greens: { x: Math.max(0.2, L * 0.22), width: Math.min(spec.defaultSize.width, L * 0.55), y: y0 + 0.05, height: spec.defaultSize.height, depth: spec.defaultSize.depth, material: spec.defaultMaterial },
+      gate_pillar_lamp: { x: 0.4, width: spec.defaultSize.width, y: g.plinth_height + 1.15, height: spec.defaultSize.height, depth: spec.defaultSize.depth, material: spec.defaultMaterial },
     };
     const id = newElementId();
     const baseDraft = buildDraftElementFromSpec(spec, h.design, targetFacade, 0.2, y0, elementFloorFilter === "all" ? null : Number(elementFloorFilter), id);
@@ -1655,6 +1670,34 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                 <Heart className={cn("size-4", e.is_favorite && "fill-danger text-danger")} />
               </IconButton>
               {canEdit && (
+                <div
+                  role="group"
+                  aria-label="Studio workspace mode"
+                  data-testid="studio-mode-toggle"
+                  className="flex rounded-lg border border-bronze/25 bg-beige-100/40 p-0.5 text-xs"
+                >
+                  {(
+                    [
+                      { v: "simple", label: "Simple Mode" },
+                      { v: "pro", label: "Pro Studio" },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.v}
+                      type="button"
+                      aria-pressed={studioMode === m.v}
+                      onClick={() => setStudioMode(m.v)}
+                      className={cn(
+                        "rounded-md px-2.5 py-1 font-medium transition-colors",
+                        studioMode === m.v ? "bg-white text-charcoal shadow-xs" : "text-charcoal-600 hover:text-charcoal",
+                      )}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {canEdit && (
                 <Button
                   size="sm"
                   variant="secondary"
@@ -1824,6 +1867,8 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
               onScopeChange={setCopilotScope}
               budgetTier={copilotBudget}
               onBudgetTierChange={setCopilotBudget}
+              creativityLevel={copilotCreativity}
+              onCreativityLevelChange={setCopilotCreativity}
               loading={copilotLoading}
               recentPrompts={recentPrompts}
               preview={
@@ -2004,16 +2049,70 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
 
         {/* side panel */}
         <aside className="min-w-0 rounded-[var(--radius-card)] border border-line bg-white shadow-[var(--shadow-card)] xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:self-start xl:overflow-hidden">
-          <div role="tablist" aria-label="Studio inspector tabs" className="flex flex-wrap gap-1 border-b border-line p-2">
-            {panelTabs.map((t) => (
-              <button key={t.v} role="tab" aria-selected={tab === t.v} onClick={() => setTab(t.v)} title={t.label}
-                className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11.5px] font-medium transition-colors", tab === t.v ? "bg-beige-100 text-charcoal ring-1 ring-bronze/35" : "text-charcoal-500 hover:bg-mist hover:text-charcoal")}>
-                <t.icon className="size-3.5 shrink-0" />{t.label}
-                {t.v === "feedback" && openRequests.length > 0 && <span className="rounded-full bg-warning px-1.5 text-[10px] text-white">{openRequests.length}</span>}
-              </button>
-            ))}
-          </div>
-          <div ref={sideScrollRef} className="scroll-thin space-y-3 overflow-y-auto p-4 xl:max-h-[calc(100vh-11.5rem)]">
+          {studioMode === "simple" && !readOnly ? (
+            <div ref={sideScrollRef} className="scroll-thin overflow-y-auto xl:max-h-[calc(100vh-6.5rem)]">
+              <SimpleModePanel
+                design={shownDesign}
+                materials={materials}
+                photorealDisabled={(!viewerReady && !viewerFallback) || photorealCapturing}
+                photorealLoading={photorealCapturing}
+                onApplyPreset={(preset: SimpleMakeoverPreset) => {
+                  const knownCodes = new Set(materials.map((m) => m.code));
+                  h.set((d) => {
+                    d.style = preset.style;
+                    d.balcony_style = preset.balconyStyle;
+                    for (const [zk, code] of Object.entries(preset.zones)) {
+                      if (code && (knownCodes.size === 0 || knownCodes.has(code))) {
+                        d.zones[zk as Zone] = code;
+                      }
+                    }
+                    d.palette = {};
+                    d.lighting.color_temperature_k = preset.colorTempK;
+                    d.lighting.facade_uplights = preset.lightingMood !== "daylight";
+                    d.lighting.cove_lighting = preset.lightingMood !== "daylight";
+                    return d;
+                  });
+                  setLighting(LIGHTING_MOODS[preset.lightingMood].state);
+                  toast.success(`Applied ${preset.label} makeover · Ctrl+Z to undo`);
+                }}
+                onPickMaterial={(zone, code) =>
+                  h.set((d) => {
+                    d.zones[zone] = code;
+                    if (d.palette) delete d.palette[zone];
+                    return d;
+                  })
+                }
+                onTintZone={(zone, hex) =>
+                  h.set((d) => {
+                    d.palette = { ...(d.palette ?? {}) };
+                    if (hex) d.palette[zone] = hex;
+                    else delete d.palette[zone];
+                    return d;
+                  })
+                }
+                onRunCopilotPrompt={() => {
+                  const boldPrompt =
+                    "Cantilevered timber villa with warm white stucco, charcoal ribbed cladding, fluted WPC teak and dusk glow";
+                  setCopilotCreativity("bold");
+                  setCopilotPrompt(boldPrompt);
+                  void runCopilot(boldPrompt);
+                }}
+                onOpenPhotoreal={() => void openPhotorealStudio()}
+                onSwitchToPro={() => setStudioMode("pro")}
+              />
+            </div>
+          ) : (
+            <>
+              <div role="tablist" aria-label="Studio inspector tabs" className="flex flex-wrap gap-1 border-b border-line p-2">
+                {panelTabs.map((t) => (
+                  <button key={t.v} role="tab" aria-selected={tab === t.v} onClick={() => setTab(t.v)} title={t.label}
+                    className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11.5px] font-medium transition-colors", tab === t.v ? "bg-beige-100 text-charcoal ring-1 ring-bronze/35" : "text-charcoal-500 hover:bg-mist hover:text-charcoal")}>
+                    <t.icon className="size-3.5 shrink-0" />{t.label}
+                    {t.v === "feedback" && openRequests.length > 0 && <span className="rounded-full bg-warning px-1.5 text-[10px] text-white">{openRequests.length}</span>}
+                  </button>
+                ))}
+              </div>
+              <div ref={sideScrollRef} className="scroll-thin space-y-3 overflow-y-auto p-4 xl:max-h-[calc(100vh-11.5rem)]">
             {tab === "materials" && (
               <>
                 <div className="flex items-center justify-between gap-2 rounded-lg bg-mist px-2.5 py-2 text-xs">
@@ -2569,7 +2668,9 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                 </div>
               </div>
             )}
-          </div>
+              </div>
+            </>
+          )}
         </aside>
 
         <Modal open={saveOpen} onClose={() => setSaveOpen(false)} title="Save new version" description="Versions are kept so you and your customer can compare and restore."

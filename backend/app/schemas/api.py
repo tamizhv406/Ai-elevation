@@ -282,6 +282,32 @@ class FootprintPatchIn(BaseModel):
     confirm: bool = True
 
 
+class PhotoDetectionBoxIn(BaseModel):
+    id: str | None = None
+    x: float = Field(ge=0.0, le=1.0)
+    y: float = Field(ge=0.0, le=1.0)
+    w: float = Field(gt=0.0, le=1.0)
+    h: float = Field(gt=0.0, le=1.0)
+    type: Literal["door", "window", "balcony"] = "window"
+    floor: int = Field(default=0, ge=0, le=59)
+    provenance: Literal["IMAGE_DERIVED", "USER_ENTERED"] = "IMAGE_DERIVED"
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    modified: bool = False
+
+
+class PhotoFacadeBoxIn(BaseModel):
+    x0_frac: float = Field(ge=0.0, le=1.0)
+    y0_frac: float = Field(ge=0.0, le=1.0)
+    x1_frac: float = Field(ge=0.0, le=1.0)
+    y1_frac: float = Field(ge=0.0, le=1.0)
+
+
+class PhotoDetectionsPatchIn(BaseModel):
+    boxes: list[PhotoDetectionBoxIn] = Field(default_factory=list, max_length=120)
+    facade_box: PhotoFacadeBoxIn | None = None
+    resync_structure: bool = True
+
+
 # ------------------------------------------------------------------ structure
 class MeasurementOut(ORM):
     key: str
@@ -342,6 +368,11 @@ class AnalyzeIn(BaseModel):
 class Rebuild3dIn(BaseModel):
     accept_preliminary: bool = False
     preserve_manual_edits: bool = True
+
+
+class PhotoDetectionsPatchOut(BaseModel):
+    input: InputOut
+    structure_version: StructureVersionOut | None = None
 
 
 # ------------------------------------------------------------------ elevations
@@ -444,6 +475,7 @@ class CopilotRequest(BaseModel):
         default="standard",
         validation_alias=AliasChoices("budget_tier", "budget"),
     )
+    creativity_level: Literal["balanced", "bold"] = "balanced"
 
     @field_validator("budget_tier")
     @classmethod

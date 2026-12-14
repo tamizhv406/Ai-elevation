@@ -498,6 +498,7 @@ def design_copilot(
         body.current_design.model_dump(),
         facade_scope=body.facade_scope,
         budget_tier=body.budget_tier,
+        creativity_level=body.creativity_level,
         known_materials=known,
     )
     return CopilotResponse.model_validate(result)

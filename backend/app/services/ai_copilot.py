@@ -51,9 +51,77 @@ ELEMENT_LABELS: dict[str, str] = {
     "corner_pilaster": "Corner Pilaster",
     "green_wall": "Green Wall",
     "nameplate_plaque": "House Nameplate",
+    "compound_wall_gate": "Compound Wall & Gate",
+    "parking_pergola": "Car Parking Pergola",
+    "rooftop_solar_array": "Rooftop Solar Array",
+    "water_tank_screen": "Water Tank Louver Box",
+    "ac_louver_screen": "AC Louver Screen",
+    "balcony_planter_greens": "Balcony Planter Box",
+    "gate_pillar_lamp": "Gate Pillar Lamp & Nameplate",
 }
 
 STYLE_PRESETS: list[tuple[tuple[str, ...], str, str, dict[str, str], list[str]]] = [
+    (
+        ("chettinad", "athangudi"),
+        "traditional_indian",
+        "Chettinad Heritage",
+        {
+            "walls_primary": "texture_weather_coat",
+            "walls_secondary": "tile_athangudi_veranda",
+            "accent": "wood_teak",
+            "parapet": "stone_sandstone_beige",
+            "trim": "wood_teak",
+            "window_frames": "wood_teak",
+            "plinth": "stone_flame_granite",
+            "roof": "roof_terracotta_mangalore_tile",
+        },
+        ["arched_portal", "sloped_chajja", "corner_pilaster", "wall_sconce"],
+    ),
+    (
+        ("cantilever", "cantilevered timber", "timber villa"),
+        "modern",
+        "Cantilevered Timber Villa",
+        {
+            "walls_primary": "paint_warm_white",
+            "walls_secondary": "cladding_charcoal_ribbed",
+            "accent": "cladding_wpc_teak_fluted",
+            "parapet": "paint_charcoal",
+            "trim": "metal_black_ms",
+            "glass": "glass_tinted_frosted",
+            "plinth": "stone_kadappa_black",
+        },
+        ["frame_box", "feature_wall", "vertical_fins", "wall_sconce"],
+    ),
+    (
+        ("backlit cnc", "cnc jaali", "backlit"),
+        "contemporary",
+        "Backlit CNC Jaali",
+        {
+            "walls_primary": "texture_weather_coat",
+            "walls_secondary": "stone_sandstone_beige",
+            "accent": "metal_decorative_screen",
+            "parapet": "paint_charcoal",
+            "trim": "metal_bronze_anodised",
+            "glass": "glass_tinted_frosted",
+            "plinth": "stone_flame_granite",
+        },
+        ["cnc_screen", "frame_box", "wall_sconce", "cladding_panel"],
+    ),
+    (
+        ("resort", "coastal"),
+        "tropical",
+        "Resort Tropical",
+        {
+            "walls_primary": "texture_lime_wash",
+            "walls_secondary": "cladding_wpc_teak_fluted",
+            "accent": "tile_athangudi_veranda",
+            "parapet": "wood_teak",
+            "trim": "wood_teak",
+            "plinth": "stone_kadappa_black",
+            "roof": "roof_terracotta_mangalore_tile",
+        },
+        ["pergola", "horizontal_louvers", "balcony_planter_greens", "wall_sconce"],
+    ),
     (
         ("kerala", "tropical"),
         "tropical",
@@ -187,6 +255,13 @@ REMOVAL_GROUPS: list[tuple[tuple[str, ...], set[str]]] = [
     (("cornice", "band", "bands"), {"cornice", "band"}),
     (("parapet decor", "parapet screen"), {"parapet_decor"}),
     (("nameplate", "plaque"), {"nameplate_plaque"}),
+    (("compound wall", "main gate", "sliding gate"), {"compound_wall_gate"}),
+    (("parking pergola", "car parking", "carport"), {"parking_pergola"}),
+    (("solar", "solar panel", "solar array"), {"rooftop_solar_array"}),
+    (("water tank", "tank louver", "tank screen"), {"water_tank_screen"}),
+    (("ac louver", "ac screen", "ac outdoor"), {"ac_louver_screen"}),
+    (("balcony planter",), {"balcony_planter_greens"}),
+    (("pillar lamp", "gate lamp"), {"gate_pillar_lamp"}),
 ]
 
 ADDITIVE_PATTERNS: list[tuple[tuple[str, ...], str]] = [
@@ -198,9 +273,16 @@ ADDITIVE_PATTERNS: list[tuple[tuple[str, ...], str]] = [
     (("box frame", "window frame", "portal frame", "window box"), "frame_box"),
     (("sloped chajja", "rain hood", "pitched hood", "chajja"), "sloped_chajja"),
     (("canopy", "portico", "entry overhang"), "canopy"),
+    (("parking pergola", "car parking", "carport"), "parking_pergola"),
     (("pergola", "trellis"), "pergola"),
+    (("compound wall", "main gate", "sliding gate"), "compound_wall_gate"),
+    (("solar panel", "solar array", "rooftop solar"), "rooftop_solar_array"),
+    (("water tank", "tank box", "tank louver"), "water_tank_screen"),
+    (("ac screen", "ac louver", "ac outdoor"), "ac_louver_screen"),
+    (("balcony planter",), "balcony_planter_greens"),
     (("green wall", "living wall", "vertical garden"), "green_wall"),
     (("planter", "planters", "flower box"), "planter_box"),
+    (("pillar lamp", "gate lamp"), "gate_pillar_lamp"),
     (("wall sconce", "sconce", "sconces", "wall washer", "up/down light", "dusk light", "warm light", "warm dusk light"), "wall_sconce"),
     (("exterior light", "wall light"), "exterior_light"),
     (("corner pilaster", "quoin"), "corner_pilaster"),
@@ -279,12 +361,18 @@ def _detect_materials(prompt_l: str, budget_tier: str, valid_codes: set[str]) ->
         stone_mat = "paint_ivory" if is_econ else "stone_italian_marble"
     elif _contains_kw(prompt_l, "slate"):
         stone_mat = "tile_ceramic_grey" if is_econ else "stone_slate_stack"
+    elif _contains_kw(prompt_l, "kadappa"):
+        stone_mat = "stone_kadappa_black"
     elif _contains_kw(prompt_l, "granite"):
-        stone_mat = "stone_granite_black"
+        stone_mat = "stone_flame_granite" if _contains_kw(prompt_l, "flame") else "stone_granite_black"
+    elif _contains_kw(prompt_l, "athangudi"):
+        stone_mat = "tile_athangudi_veranda"
     elif _contains_kw(prompt_l, "brick"):
         stone_mat = "cladding_brick_veneer"
     elif _contains_kw(prompt_l, "fluted"):
-        stone_mat = "panel_fluted_warm_beige" if _contains_kw(prompt_l, "beige") or _contains_kw(prompt_l, "warm") else "panel_fluted_charcoal"
+        stone_mat = "cladding_wpc_teak_fluted" if _contains_kw(prompt_l, "teak") else (
+            "panel_fluted_warm_beige" if _contains_kw(prompt_l, "beige") or _contains_kw(prompt_l, "warm") else "cladding_charcoal_ribbed"
+        )
 
     if stone_mat:
         stone_mat = _pick_valid(stone_mat, valid_codes, "stone_sandstone_beige")
@@ -567,6 +655,44 @@ def _place_copilot_element(
             return None
         return build_el(slot[0], min(0.56, slot[1]), plinth + 1.3, 0.3, 0.08, m)
 
+    if el_type == "compound_wall_gate":
+        m = zones.get("plinth") or "stone_flame_granite"
+        return build_el(0.0, length, 0.0, 1.35, 0.45, m)
+
+    if el_type == "parking_pergola":
+        m = element_mats.get("pergola") or zones.get("accent") or "cladding_wpc_teak_fluted"
+        w = min(length * 0.48, 3.2)
+        return build_el(0.15, w, plinth, 2.5, 2.6, m, count=7, bracket_style="cantilever")
+
+    if el_type == "rooftop_solar_array":
+        m = "metal_black_ms" if "metal_black_ms" in CATALOG_CODES else zones.get("window_frames", "metal_black_ms")
+        w = min(length * 0.52, 3.6)
+        return build_el(max(0.2, (length - w) / 2), w, top_h + parapet_h, 0.65, 1.6, m, count=6)
+
+    if el_type == "water_tank_screen":
+        m = zones.get("accent") or "cladding_wpc_teak_fluted"
+        w = min(length * 0.28, 1.8)
+        return build_el(max(0.2, length - w - 0.35), w, top_h, 1.45, 1.35, m, count=8)
+
+    if el_type == "ac_louver_screen":
+        m = element_mats.get("ac_louver_screen") or zones.get("accent") or "cladding_charcoal_ribbed"
+        slot = _find_free_slot(g, facade, plinth + 1.4, 0.85, 1.05, existing, opaque=True)
+        if not slot:
+            return None
+        return build_el(slot[0], min(1.05, slot[1]), plinth + 1.4, 0.85, 0.42, m, count=6)
+
+    if el_type == "balcony_planter_greens":
+        m = element_mats.get("planter_box") or zones.get("accent") or "cladding_wpc_teak_fluted"
+        y = g.floor_base(1) + 0.05 if len(g.floors) > 1 else plinth
+        return build_el(max(0.15, length * 0.2), min(1.8, length * 0.4), y, 0.52, 0.44, m)
+
+    if el_type == "gate_pillar_lamp":
+        m = element_mats.get("wall_sconce") or zones.get("trim") or "metal_bronze_anodised"
+        slot = _find_free_slot(g, facade, plinth + 1.2, 0.55, 0.42, existing, opaque=True)
+        if not slot:
+            return None
+        return build_el(slot[0], min(0.42, slot[1]), plinth + 1.2, 0.55, 0.16, m)
+
     return None
 
 
@@ -626,6 +752,7 @@ def run_design_copilot(
     facade_scope: str = "front",
     budget_tier: str = "standard",
     budget: str | None = None,
+    creativity_level: str = "balanced",
     known_materials: set[str] | None = None,
 ) -> dict[str, Any]:
     """Translate a natural-language elevation prompt into a verified ElevationDesign proposal."""
@@ -664,6 +791,20 @@ def run_design_copilot(
         for zk, zv in z_ov.items():
             if zk in ZONES:
                 proposed["zones"][zk] = _pick_valid(zv, valid_codes, proposed["zones"][zk])
+
+    is_bold = creativity_level == "bold"
+    if is_bold and not matched_preset:
+        # Elevate palette depth harmoniously across walls, plinth, parapet and glazing
+        bold_zones = {
+            "walls_secondary": _pick_valid("cladding_charcoal_ribbed", valid_codes, "cladding_acp_charcoal"),
+            "accent": _pick_valid("cladding_wpc_teak_fluted", valid_codes, "cladding_wpc_teak"),
+            "plinth": _pick_valid("stone_flame_granite", valid_codes, "stone_granite_black"),
+            "glass": _pick_valid("glass_tinted_frosted", valid_codes, "glass_tinted_grey"),
+            "parapet": _pick_valid("paint_charcoal", valid_codes, "paint_charcoal"),
+        }
+        for zk, zv in bold_zones.items():
+            if zk in ZONES:
+                proposed["zones"][zk] = zv
 
     # 2. Budget Tier Intent (aligned with ElevationDesign.budget: budget | standard | premium | luxury)
     raw_budget = budget or budget_tier
@@ -734,6 +875,21 @@ def run_design_copilot(
 
     if not requested_types and not clear_all_unlocked and not remove_types and matched_preset:
         requested_types = list(matched_preset[3])
+    if is_bold and not clear_all_unlocked and not remove_types:
+        bold_palette_els = (
+            list(matched_preset[3])
+            if matched_preset
+            else ["frame_box", "cladding_panel", "vertical_fins", "wall_sconce"]
+        )
+        for et in bold_palette_els:
+            if et not in requested_types and et not in remove_types:
+                requested_types.append(et)
+        if len(requested_types) < 4:
+            for extra_et in ("wall_sconce", "sloped_chajja", "planter_box", "vertical_fins"):
+                if extra_et not in requested_types and extra_et not in remove_types:
+                    requested_types.append(extra_et)
+                if len(requested_types) >= 4:
+                    break
 
     existing_ids = {e["id"] for e in proposed.get("elements", [])}
     seq = 1
@@ -788,6 +944,10 @@ def run_design_copilot(
     elif _contains_kw(prompt_l, "flat roof"):
         ro.update({"profile": "flat", "pitch_deg": 0.0})
         roof_changed = True
+    elif is_bold and not roof_changed and proposed["style"] in ("traditional_indian", "tropical"):
+        ro.update({"profile": "gable", "pitch_deg": 24.0, "overhang_m": 0.75, "ridge_trim": True})
+        ro["roof_material"] = _pick_valid("roof_terracotta_mangalore_tile", valid_codes, "roof_clay_mangalore")
+        roof_changed = True
     if roof_changed:
         proposed["roof_override"] = ro
 
@@ -831,6 +991,12 @@ def run_design_copilot(
         proposed["lighting"]["color_temperature_k"] = 3000
     elif any(_contains_kw(prompt_l, kw) for kw in ("daylight", "day", "bright", "morning")):
         lighting_mood = "daylight"
+    elif is_bold and not clear_all_unlocked:
+        lighting_mood = "dusk"
+        proposed["lighting"]["facade_uplights"] = True
+        proposed["lighting"]["cove_lighting"] = True
+        proposed["lighting"]["color_temperature_k"] = 2700
+        proposed["lighting"]["intensity"] = max(1.3, float(proposed["lighting"].get("intensity", 1.0)))
 
     # 8. Strict Verification Guard (never allow an invalid design to leave the copilot)
     while True:

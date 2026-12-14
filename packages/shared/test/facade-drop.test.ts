@@ -37,8 +37,8 @@ const sampleGeometry: StructureGeometry = {
 };
 
 describe("Canva symbol library, 3D facade drop, smart snap & 8-handle resize", () => {
-  it("provides 22 architectural symbol specs across all 5 design categories", () => {
-    expect(SYMBOL_SPECS).toHaveLength(22);
+  it("provides 29 architectural symbol specs across all 6 design categories", () => {
+    expect(SYMBOL_SPECS).toHaveLength(29);
     const cats = new Set(SYMBOL_SPECS.map((s) => s.category));
     for (const c of SYMBOL_CATEGORIES.filter((x) => x !== "All")) {
       expect(cats.has(c)).toBe(true);
@@ -52,12 +52,19 @@ describe("Canva symbol library, 3D facade drop, smart snap & 8-handle resize", (
       "corner_pilaster",
       "green_wall",
       "nameplate_plaque",
+      "compound_wall_gate",
+      "parking_pergola",
+      "rooftop_solar_array",
+      "water_tank_screen",
+      "ac_louver_screen",
+      "balcony_planter_greens",
+      "gate_pillar_lamp",
     ]) {
       expect(SYMBOL_SPECS.some((s) => s.type === reqType)).toBe(true);
     }
   });
 
-  it("builds detailed multi-part 3D geometry for all 8 symbols without mutating Structure", () => {
+  it("builds detailed multi-part 3D geometry for all 15 expanded architectural symbols without mutating Structure", () => {
     const newTypes = [
       "arched_portal",
       "planter_box",
@@ -67,6 +74,13 @@ describe("Canva symbol library, 3D facade drop, smart snap & 8-handle resize", (
       "corner_pilaster",
       "green_wall",
       "nameplate_plaque",
+      "compound_wall_gate",
+      "parking_pergola",
+      "rooftop_solar_array",
+      "water_tank_screen",
+      "ac_louver_screen",
+      "balcony_planter_greens",
+      "gate_pillar_lamp",
     ] as const;
 
     const baselineStructParts = buildScene(sampleGeometry, neutralDesign()).parts.filter((p) => p.category !== "decoration").length;

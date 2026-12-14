@@ -67,6 +67,15 @@ MATERIALS: list[tuple] = [
     ("roof_clay_mangalore", "Clay Roof Tiles", "roofing", "#A2512F", 0.85, 0, 1, "roof_tile", 1, "standard", "Mangalore-pattern clay tiles"),
     ("roof_slate_grey", "Slate Grey Roofing", "roofing", "#4A4F55", 0.8, 0, 1, "roof_tile", 1, "premium", "Slate-look roofing"),
     ("roof_metal_standing_seam", "Standing-Seam Metal", "roofing", "#6B7177", 0.45, 0.7, 1, "standing_seam", 1, "standard", "Standing-seam metal roof"),
+    # Expanded Indian exterior materials (idempotent v5 catalog)
+    ("roof_terracotta_mangalore_tile", "Mangalore Terracotta Roof Tiles", "roofing", "#B25332", 0.84, 0, 1, "roof_tile", 1.1, "standard", "Traditional interlocking Mangalore terracotta clay roof tiles"),
+    ("cladding_wpc_teak_fluted", "Fluted WPC Teak Louver Panel", "cladding", "#A06D3E", 0.72, 0, 1, "wood_slat", 0.85, "standard", "Weatherproof fluted WPC teak exterior louver panel"),
+    ("cladding_charcoal_ribbed", "Charcoal Ribbed Cladding", "cladding", "#2B2E33", 0.58, 0.15, 1, "standing_seam", 0.65, "premium", "Architectural matte charcoal ribbed facade cladding"),
+    ("stone_flame_granite", "Flame-Finished Natural Granite", "stone", "#4B4E52", 0.78, 0, 1, "stone", 1.2, "premium", "Slip-resistant flame-finished South Indian natural granite plinth stone"),
+    ("stone_kadappa_black", "Kadappa Black Stone", "stone", "#232629", 0.65, 0, 1, "stone", 1.1, "standard", "Dense Kadappa black limestone cladding for plinths and water bands"),
+    ("texture_weather_coat", "Weather-Coat Textured Plaster", "texture", "#EDE6DA", 0.92, 0, 1, "plaster", 1.2, "standard", "Elastomeric anti-fungal weather-coat textured exterior plaster"),
+    ("tile_athangudi_veranda", "Athangudi Veranda Tile", "tile", "#9E4D36", 0.62, 0, 1, "tile", 0.8, "premium", "Handmade Chettinad Athangudi geometric cement veranda tile"),
+    ("glass_tinted_frosted", "Tinted/Frosted Balcony Glass", "glass", "#9DB0B8", 0.35, 0.12, 0.62, "plaster", 1, "premium", "Toughened solar-tinted & privacy-frosted balcony glass"),
 ]
 
 MATERIAL_CATEGORIES = ["paint", "texture", "stone", "wood", "glass", "metal", "concrete", "tile", "cladding", "roofing"]

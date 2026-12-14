@@ -150,6 +150,54 @@ export function ArchitecturalSymbolSvg({ type, className = "size-6 text-charcoal
           <path d="M3 9h18M3 17h18M5 9v8M9.5 9v8M14.5 9v8M19 9v8" />
         </svg>
       );
+    case "compound_wall_gate":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className={className} aria-hidden="true">
+          <path d="M2 19h20M3 12h4v7H3zM17 12h4v7h-4zM7 9h2v10H7zM15 9h2v10h-2zM9 13h6M9 17h6M11 13v4M13 13v4" />
+        </svg>
+      );
+    case "parking_pergola":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className={className} aria-hidden="true">
+          <path d="M3 7h18l-1.5 2.5H4.5L3 7zM5 9.5V19M19 9.5V19M7 16h10v2H7zM9 14l1-2h4l1 2" />
+        </svg>
+      );
+    case "rooftop_solar_array":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className={className} aria-hidden="true">
+          <path d="M4 15l3-7h10l3 7H4zM8 8v7M12 8v7M16 8v7M5.5 11.5h13M6 19h12M9 15v4M15 15v4" />
+        </svg>
+      );
+    case "water_tank_screen":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className={className} aria-hidden="true">
+          <rect x="5" y="5" width="14" height="14" rx="1" />
+          <path d="M5 9h14M5 12h14M5 15h14M4 5h16" />
+        </svg>
+      );
+    case "ac_louver_screen":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className={className} aria-hidden="true">
+          <rect x="4" y="6" width="16" height="12" rx="1.5" />
+          <path d="M6 10h12M6 13h12M6 16h12" />
+        </svg>
+      );
+    case "balcony_planter_greens":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className={className} aria-hidden="true">
+          <path d="M4 14h16v5H4zM3 14h18" />
+          <path d="M7 14c0-2 1.8-3.2 3-1.8.8-2.4 3.6-2.4 4.2.2 1.2-1.2 2.8.2 2.8 1.6" />
+        </svg>
+      );
+    case "gate_pillar_lamp":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className={className} aria-hidden="true">
+          <rect x="6" y="13" width="12" height="7" rx="1" />
+          <path d="M8.5 16.5h7" />
+          <rect x="8.5" y="6" width="7" height="5" rx="0.8" />
+          <path d="M7 6h10M12 3v1" />
+        </svg>
+      );
     default:
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className={className} aria-hidden="true">

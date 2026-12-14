@@ -216,3 +216,31 @@ def test_copilot_auth_isolation_and_validation(client):
             json={"prompt": bad_prompt, "current_design": design},
         )
         assert v_resp.status_code == 422
+
+
+def test_copilot_bold_architectural_chettinad_and_indian_symbols(client):
+    dh, _, eid, struct_before, design = _setup_elevation(client)
+
+    resp = client.post(
+        f"/api/elevations/{eid}/copilot",
+        headers=dh,
+        json={
+            "prompt": "Chettinad heritage villa with compound wall, parking pergola, rooftop solar panel array and ac screen",
+            "current_design": design,
+            "facade_scope": "front",
+            "budget_tier": "premium",
+            "creativity_level": "bold",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    prop = body["proposed_design"]
+    assert prop["style"] == "traditional_indian"
+    assert prop["lighting"]["facade_uplights"] is True
+    assert prop["lighting"]["cove_lighting"] is True
+    el_types = {el["type"] for el in prop["elements"]}
+    assert "compound_wall_gate" in el_types
+    assert "parking_pergola" in el_types
+    assert "rooftop_solar_array" in el_types
+    assert len(prop["elements"]) >= 3
+    assert client.get(f"/api/elevations/{eid}", headers=dh).json()["structure"] == struct_before

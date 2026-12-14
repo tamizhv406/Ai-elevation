@@ -50,8 +50,8 @@ describe("Architectural symbol thumbnail renderer & cache", () => {
     disposeSymbolThumbnailRenderer();
   });
 
-  it("generates valid 240x180 PNG fallback data URLs for all 22 exterior symbols", () => {
-    expect(SYMBOL_SPECS).toHaveLength(22);
+  it("generates valid 240x180 PNG fallback data URLs for all 29 exterior symbols", () => {
+    expect(SYMBOL_SPECS).toHaveLength(29);
     for (const spec of SYMBOL_SPECS) {
       const url = render2DSymbolFallback(spec, "#8B5A2B");
       expect(url.startsWith("data:image/png;base64,")).toBe(true);
@@ -67,8 +67,8 @@ describe("Architectural symbol thumbnail renderer & cache", () => {
     expect(getSymbolThumbnailCacheSize()).toBe(0);
 
     const first = generateSymbolThumbnails(SYMBOL_SPECS, SAMPLE_MATERIALS);
-    expect(Object.keys(first)).toHaveLength(22);
-    expect(getSymbolThumbnailCacheSize()).toBe(22);
+    expect(Object.keys(first)).toHaveLength(29);
+    expect(getSymbolThumbnailCacheSize()).toBe(29);
 
     for (const spec of SYMBOL_SPECS) {
       expect(first[spec.id]).toBe(getCachedSymbolThumbnail(spec));

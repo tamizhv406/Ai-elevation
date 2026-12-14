@@ -286,6 +286,13 @@ ElementType = Literal[
     "corner_pilaster",
     "green_wall",
     "nameplate_plaque",
+    "compound_wall_gate",
+    "parking_pergola",
+    "rooftop_solar_array",
+    "water_tank_screen",
+    "ac_louver_screen",
+    "balcony_planter_greens",
+    "gate_pillar_lamp",
 ]
 
 

@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.routes.structures import version_out
 from app.core.config import get_settings
 from app.core.deps import load_project, require_designer
 from app.core.errors import AppError, bad_request, not_found
@@ -23,6 +24,8 @@ from app.schemas.api import (
     InputOut,
     InputPatchIn,
     JobOut,
+    PhotoDetectionsPatchIn,
+    PhotoDetectionsPatchOut,
     PhotographOut,
     ScaleCalibrationOut,
 )
@@ -30,6 +33,7 @@ from app.services import structure as structure_svc
 from app.services.activity import log_activity
 from app.services.analysis.floorplan import calculate_scale_calibration, get_pdf_info, render_pdf_page_png, to_metres
 from app.services.analysis.model3d import ModelError, validate_model_bytes
+from app.services.analysis.photo import rerender_overlay_from_file
 from app.services.jobs import analyze_input, enqueue
 from app.services.storage import get_storage
 
@@ -366,3 +370,169 @@ def update_floor_plan_footprint(input_id: str, body: FootprintPatchIn, user: Use
     db.commit()
     db.refresh(inp)
     return input_out(inp)
+
+
+@router.patch("/uploads/{input_id}/photo-detections", response_model=PhotoDetectionsPatchOut)
+def update_photo_detections(
+    input_id: str,
+    body: PhotoDetectionsPatchIn,
+    user: User = Depends(require_designer),
+    db: Session = Depends(get_db),
+):
+    """Persist Tap-to-Fix Photo Overlay adjustments and re-sync 3D draft Structure without re-uploading."""
+    inp = _load_input(db, input_id, user, edit=True)
+    if inp.kind != "photo":
+        raise bad_request("Photo detection editing is only valid for building photographs", code="not_photo")
+    project = load_project(db, inp.project_id, user, edit=True)
+    norm_facade = "front" if inp.view in ("front_left_perspective", "front_right_perspective", "other", "interior") else inp.view
+
+    analysis = dict(inp.analysis or {})
+    findings = dict(analysis.get("findings") or {})
+    fbox = body.facade_box.model_dump() if body.facade_box else dict(findings.get("detected_facade_box") or {})
+    x0f = float(fbox.get("x0_frac", 0.08))
+    y0f = float(fbox.get("y0_frac", 0.1))
+    x1f = float(fbox.get("x1_frac", 0.92))
+    y1f = float(fbox.get("y1_frac", 0.9))
+    span_x = max(0.1, x1f - x0f)
+    span_y = max(0.1, y1f - y0f)
+
+    overlay_boxes: list[dict] = []
+    openings: list[dict] = []
+    balconies: list[dict] = []
+    known_w = float(project.building_width) if project.building_width else None
+    est_facade_w = known_w or 10.5
+
+    for idx, box in enumerate(body.boxes, start=1):
+        prov = "USER_ENTERED" if (box.modified or box.provenance == "USER_ENTERED" or not box.id) else "IMAGE_DERIVED"
+        # Assign floor from explicit box.floor or infer from bottom-up normalized vertical position
+        inferred_floor = box.floor if box.modified is False and box.floor >= 0 else max(
+            0, min(max(0, project.floors - 1), int(((y1f - (box.y + box.h * 0.5)) / span_y) * max(1, project.floors)))
+        )
+        bid = box.id or f"pb_u_{idx}"
+        ob = {
+            "id": bid,
+            "x": round(box.x, 4),
+            "y": round(box.y, 4),
+            "w": round(box.w, 4),
+            "h": round(box.h, 4),
+            "type": box.type,
+            "floor": int(inferred_floor),
+            "provenance": prov,
+            "confidence": round(box.confidence or (0.95 if prov == "USER_ENTERED" else 0.48), 2),
+        }
+        overlay_boxes.append(ob)
+
+        x_frac = round(max(0.0, min(0.95, (box.x - x0f) / span_x)), 4)
+        w_frac = round(max(0.04, min(0.92, box.w / span_x)), 4)
+        if box.type == "balcony":
+            balconies.append({
+                "facade": norm_facade,
+                "floor": max(1, int(inferred_floor) or 1),
+                "x_frac": x_frac,
+                "width_frac": max(0.12, w_frac),
+                "depth_m": 1.2,
+                "kind": "recessed",
+                "provenance": "user_confirmed" if prov == "USER_ENTERED" else "inferred",
+                "verification_status": "confirmed" if prov == "USER_ENTERED" else "detected",
+                "confidence": ob["confidence"],
+            })
+        else:
+            is_door = box.type == "door"
+            height_m = round(2.1 if is_door else max(1.05, min(1.65, (box.h / span_y) * 3.1 * max(1, project.floors))), 2)
+            o_item = {
+                "facade": norm_facade,
+                "floor": int(inferred_floor) if not is_door else 0,
+                "type": box.type,
+                "subtype": "main_entrance_door" if is_door else ("double_window" if w_frac >= 0.14 else "single_window"),
+                "x_frac": x_frac,
+                "width_frac": w_frac,
+                "sill_m": 0.0 if is_door else 0.9,
+                "confidence": ob["confidence"],
+                "provenance": "user_confirmed" if prov == "USER_ENTERED" else "inferred",
+                "verification_status": "confirmed" if prov == "USER_ENTERED" else "detected",
+                "evidence_source": f"photo_{inp.view}",
+                "height_known": prov == "USER_ENTERED" or bool(known_w),
+                "height_m": height_m if (prov == "USER_ENTERED" or known_w) else round(max(1.2, min(2.2, est_facade_w * 0.12)), 2),
+            }
+            if not (prov == "USER_ENTERED" or known_w):
+                o_item.pop("height_m", None)
+                o_item["height_known"] = False
+            openings.append(o_item)
+
+    findings["overlay_boxes"] = overlay_boxes
+    findings["openings"] = openings
+    findings["detected_openings"] = openings
+    if balconies:
+        findings["balconies"] = balconies
+    else:
+        findings.pop("balconies", None)
+    if body.facade_box:
+        img_sz = findings.get("image_size") or {}
+        iw = int(img_sz.get("width") or 800)
+        ih = int(img_sz.get("height") or 640)
+        findings["detected_facade_box"] = {
+            "x0": int(x0f * iw),
+            "y0": int(y0f * ih),
+            "x1": int(x1f * iw),
+            "y1": int(y1f * ih),
+            "x0_frac": round(x0f, 4),
+            "y0_frac": round(y0f, 4),
+            "x1_frac": round(x1f, 4),
+            "y1_frac": round(y1f, 4),
+        }
+
+    floors_est = max(1, len({ob["floor"] for ob in overlay_boxes}) or int((findings.get("floor_count") or {}).get("value") or 1))
+    findings["floor_count"] = {
+        "value": floors_est,
+        "provenance": "user_confirmed" if any(ob["provenance"] == "USER_ENTERED" for ob in overlay_boxes) else "inferred",
+        "confidence": 0.85 if any(ob["provenance"] == "USER_ENTERED" for ob in overlay_boxes) else 0.45,
+        "note": "Updated from interactive Tap-to-Fix Photo Overlay",
+    }
+    analysis["findings"] = findings
+    analysis["summary"] = f"{len(openings)} opening(s) & {len(balconies)} balcony bay(s) aligned on the {inp.view} photo overlay."
+    inp.analysis = analysis
+
+    if inp.photograph:
+        inp.photograph.detected_features = {**(inp.photograph.detected_features or {}), "overlay_boxes": overlay_boxes, "balconies": balconies}
+
+    if analysis.get("overlay_key"):
+        try:
+            storage = get_storage()
+            rerender_overlay_from_file(
+                storage.local_path(inp.storage_key),
+                (x0f, y0f, x1f, y1f),
+                overlay_boxes,
+                storage.local_path(analysis["overlay_key"]),
+            )
+        except Exception:
+            pass
+
+    sv_out = None
+    if body.resync_structure:
+        all_inputs = list(db.scalars(select(BuildingInput).where(
+            BuildingInput.project_id == project.id, BuildingInput.deleted_at.is_(None), BuildingInput.status == "analyzed",
+        )).all())
+        st = structure_svc.get_or_create_structure(db, project)
+        cur = st.current_version
+        geom, warns, meta = structure_svc.build_geometry(project, all_inputs)
+        if cur:
+            # Preserve manual dims/footprint while letting updated photo detections refresh photo-derived openings
+            cg = dict(cur.geometry or {})
+            geom = structure_svc.merge_manual_edits(geom, {**cg, "openings": [o for o in (cg.get("openings") or []) if o.get("evidence_source") != f"photo_{inp.view}"]})
+        has_dims = bool(geom.get("width_known") and geom.get("depth_known"))
+        geom["has_3d_model"] = True
+        geom["preliminary"] = not has_dims
+        sv = structure_svc.create_version(
+            db, st, geom, user, source="analysis",
+            notes="; ".join(dict.fromkeys(["Synced from photo overlay", *warns])),
+            meta=meta,
+        )
+        if project.status == "draft":
+            project.status = "structure_review"
+        sv_out = version_out(db, sv)
+
+    log_activity(db, user.id, "photo.overlay_edited", "building_input", inp.id, project_id=project.id,
+                 details={"boxes": len(overlay_boxes), "resynced": body.resync_structure})
+    db.commit()
+    db.refresh(inp)
+    return PhotoDetectionsPatchOut(input=input_out(inp), structure_version=sv_out)

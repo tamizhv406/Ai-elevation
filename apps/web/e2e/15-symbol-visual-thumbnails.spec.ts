@@ -37,13 +37,13 @@ test.describe("Canva-Style Visual Image Previews for Architectural Symbols", () 
     await page.getByRole("button", { name: "Front", exact: true }).click();
     await page.waitForTimeout(450);
 
-    // 2. Open Elements tab and assert all 22 visual symbol thumbnails load with naturalWidth > 0
+    // 2. Open Elements tab and assert all 29 visual symbol thumbnails load with naturalWidth > 0
     await page.getByRole("tab", { name: "Elements" }).click();
     const picker = page.getByTestId("architectural-symbol-picker");
     await expect(picker).toBeVisible();
 
     const imgs = picker.locator("img");
-    await expect(imgs).toHaveCount(22, { timeout: 15_000 });
+    await expect(imgs).toHaveCount(29, { timeout: 15_000 });
     await expect
       .poll(async () => {
         return imgs.evaluateAll((els) => els.every((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0));

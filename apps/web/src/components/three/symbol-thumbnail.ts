@@ -298,7 +298,7 @@ export function render2DSymbolFallback(spec: SymbolSpec, materialHex = "#B0895A"
           ctx.lineTo(cx + 34, cy + 66);
           ctx.lineTo(cx + 10, cy + 16);
           ctx.fill();
-        } else if (spec.type === "planter_box" || spec.type === "green_wall") {
+        } else if (spec.type === "planter_box" || spec.type === "balcony_planter_greens" || spec.type === "green_wall") {
           ctx.fillStyle = fillBase;
           ctx.fillRect(x0, spec.type === "green_wall" ? y0 : cy + 6, ew, spec.type === "green_wall" ? eh : eh * 0.6);
           ctx.fillStyle = fillDark;
@@ -313,6 +313,56 @@ export function render2DSymbolFallback(spec: SymbolSpec, materialHex = "#B0895A"
             ctx.arc(bx, by, 13, 0, Math.PI * 2);
             ctx.fill();
           }
+        } else if (spec.type === "rooftop_solar_array") {
+          ctx.fillStyle = "#1D283E";
+          ctx.fillRect(x0, y0 + 12, ew, eh * 0.72);
+          ctx.strokeStyle = "#C9CDD2";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x0, y0 + 12, ew, eh * 0.72);
+          for (let c = 1; c < 4; c += 1) {
+            const gx = x0 + (c * ew) / 4;
+            ctx.beginPath();
+            ctx.moveTo(gx, y0 + 12);
+            ctx.lineTo(gx, y0 + 12 + eh * 0.72);
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.moveTo(x0, y0 + 12 + eh * 0.36);
+          ctx.lineTo(x0 + ew, y0 + 12 + eh * 0.36);
+          ctx.stroke();
+        } else if (spec.type === "compound_wall_gate") {
+          ctx.fillStyle = fillBase;
+          ctx.fillRect(x0 - 8, cy + 2, 26, eh * 0.55);
+          ctx.fillRect(x0 + ew - 18, cy + 2, 26, eh * 0.55);
+          ctx.fillStyle = fillDark;
+          ctx.fillRect(x0 + 18, y0 + 12, 12, eh - 12);
+          ctx.fillRect(x0 + ew - 30, y0 + 12, 12, eh - 12);
+          ctx.fillStyle = "#8B5A2B";
+          for (let i = 0; i < 6; i += 1) {
+            ctx.fillRect(x0 + 34 + i * ((ew - 68) / 6), y0 + 22, 6, eh - 26);
+          }
+        } else if (spec.type === "parking_pergola") {
+          ctx.fillStyle = fillDark;
+          ctx.fillRect(x0 + 8, y0 + 12, 8, eh - 12);
+          ctx.fillRect(x0 + ew - 16, y0 + 12, 8, eh - 12);
+          ctx.fillStyle = fillBase;
+          ctx.fillRect(x0, y0 + 6, ew, 12);
+          ctx.fillStyle = "rgba(191, 214, 224, 0.75)";
+          ctx.fillRect(x0 + 6, y0 + 2, ew - 12, 6);
+        } else if (spec.type === "water_tank_screen" || spec.type === "ac_louver_screen") {
+          ctx.fillStyle = fillDark;
+          ctx.fillRect(x0, y0, ew, eh);
+          ctx.fillStyle = fillBase;
+          for (let i = 0; i < 6; i += 1) {
+            ctx.fillRect(x0 + 6, y0 + 8 + (i * (eh - 18)) / 5, ew - 12, 5);
+          }
+        } else if (spec.type === "gate_pillar_lamp") {
+          ctx.fillStyle = "#2E3238";
+          ctx.fillRect(cx - 24, cy + 8, 48, 24);
+          ctx.fillStyle = "#FFCE76";
+          ctx.fillRect(cx - 14, cy - 30, 28, 30);
+          ctx.fillStyle = fillBase;
+          ctx.fillRect(cx - 18, cy - 36, 36, 6);
         } else {
           // Architectural block + miter bevel highlight
           ctx.fillStyle = fillBase;
@@ -405,7 +455,11 @@ function render3DSymbolThumbnail(
     parapet_config: null,
   };
 
-  const isLight = spec.type === "wall_sconce" || spec.type === "exterior_light" || spec.type === "nameplate_plaque";
+  const isLight =
+    spec.type === "wall_sconce" ||
+    spec.type === "exterior_light" ||
+    spec.type === "nameplate_plaque" ||
+    spec.type === "gate_pillar_lamp";
   const sub = buildDecorationSubgroup(g, design, matLookup, { night: isLight });
 
   // Strip zone/roof parts so only the actual architectural symbol meshes remain

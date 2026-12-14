@@ -14,6 +14,7 @@ import { uploadWithProgress } from "@/lib/upload";
 import { downloadUrl, errorMessage } from "@/lib/utils";
 import { useProject } from "./context";
 import { FloorplanWorkbench } from "./floorplan-workbench";
+import { PhotoDetectionOverlay } from "./photo-detection-overlay";
 
 interface KindSpec {
   kind: InputKind;
@@ -92,7 +93,17 @@ function ScaleBadge({ input }: { input: BuildingInput }) {
   );
 }
 
-function AnalysisDetails({ input, onOpenWorkbench }: { input: BuildingInput; onOpenWorkbench: (mode: "calibrate" | "footprint" | "openings") => void }) {
+function AnalysisDetails({
+  input,
+  overlayExpanded,
+  onTogglePhotoOverlay,
+  onOpenWorkbench,
+}: {
+  input: BuildingInput;
+  overlayExpanded?: boolean;
+  onTogglePhotoOverlay?: () => void;
+  onOpenWorkbench: (mode: "calibrate" | "footprint" | "openings") => void;
+}) {
   const a = input.analysis;
   if (input.status === "failed") return <p className="text-[13px] text-danger">{input.error}</p>;
   if (!a?.summary) return null;
@@ -135,6 +146,13 @@ function AnalysisDetails({ input, onOpenWorkbench }: { input: BuildingInput; onO
           <Button size="sm" variant="ghost" onClick={() => onOpenWorkbench("openings")}>Verify Openings</Button>
         </div>
       )}
+      {input.kind === "photo" && input.status === "analyzed" && onTogglePhotoOverlay && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Button size="sm" variant={overlayExpanded ? "primary" : "secondary"} icon={<Eye className="size-3.5" />} onClick={onTogglePhotoOverlay}>
+            {overlayExpanded ? "Hide Tap-to-Fix Overlay" : "Tap-to-Fix Photo Overlay"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -153,6 +171,7 @@ export function InputsStudio() {
   const [preview, setPreview] = useState<{ input: BuildingInput; overlay: boolean } | null>(null);
   const [workbench, setWorkbench] = useState<{ input: BuildingInput; mode: "calibrate" | "footprint" | "openings" } | null>(null);
   const [workbenchGeom, setWorkbenchGeom] = useState<StructureGeometry | null>(null);
+  const [expandedPhotoId, setExpandedPhotoId] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<BuildingInput | null>(null);
   const [dimModalOpen, setDimModalOpen] = useState(false);
   const [dimUnit, setDimUnit] = useState<DimensionUnit>("m");
@@ -373,7 +392,26 @@ export function InputsStudio() {
                             )}
                           </div>
                         )}
-                        <AnalysisDetails input={i} onOpenWorkbench={(m) => openWorkbench(i, m)} />
+                        <AnalysisDetails
+                          input={i}
+                          overlayExpanded={expandedPhotoId === i.id || (i.kind === "photo" && i.status === "analyzed" && expandedPhotoId === null && byKind("photo")[0]?.id === i.id)}
+                          onTogglePhotoOverlay={() => setExpandedPhotoId((cur) => (cur === i.id ? "" : i.id))}
+                          onOpenWorkbench={(m) => openWorkbench(i, m)}
+                        />
+                        {i.kind === "photo" && i.status === "analyzed" && (expandedPhotoId === i.id || (expandedPhotoId === null && byKind("photo")[0]?.id === i.id)) && (
+                          <div className="pt-2">
+                            <PhotoDetectionOverlay
+                              key={`${i.id}-${i.analysis?.overlay_key ?? ""}-${(i.analysis?.findings?.overlay_boxes ?? []).length}`}
+                              input={i}
+                              imageUrl={api.uploads.fileUrl(i.id)}
+                              onSynced={() => {
+                                void inputs.reload();
+                                void structure.reload();
+                                void reloadProject();
+                              }}
+                            />
+                          </div>
+                        )}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         {(i.file_format === "jpg" || i.file_format === "png" || i.file_format === "pdf") && i.kind !== "model3d" && (
@@ -461,6 +499,16 @@ export function InputsStudio() {
         {preview && (
           preview.input.kind === "model3d" && !preview.overlay ? (
             <LazyImportedModelViewer url={api.uploads.fileUrl(preview.input.id)} format={preview.input.file_format} />
+          ) : preview.input.kind === "photo" ? (
+            <PhotoDetectionOverlay
+              input={preview.input}
+              imageUrl={api.uploads.fileUrl(preview.input.id)}
+              onSynced={() => {
+                void inputs.reload();
+                void structure.reload();
+                void reloadProject();
+              }}
+            />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img

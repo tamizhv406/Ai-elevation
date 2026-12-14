@@ -6,6 +6,8 @@ import { SAMPLE_DESIGN, SAMPLE_GEOMETRY } from "@/lib/sample-model";
 import { CopilotBar } from "./copilot-bar";
 import { ElevationFacadePreview2D } from "./facade-preview-2d";
 import { GenerateModal } from "./gallery";
+import { SimpleModePanel } from "./simple-mode-panel";
+import { PhotoDetectionOverlay } from "../project/photo-detection-overlay";
 
 vi.mock("@/components/project/context", () => ({
   useProject: () => ({
@@ -139,5 +141,99 @@ describe("Live QA polish components", () => {
     expect(html).toContain("Structure dimensions are preliminary estimates — tick below to generate draft concepts.");
     expect(html).toContain('data-testid="generate-disabled-hint"');
     expect(html).toContain("Generate 6 concepts");
+  });
+
+  it("renders Bold Architectural Copilot toggle and Chettinad/Cantilever quick chips", () => {
+    const html = renderToStaticMarkup(
+      createElement(CopilotBar, {
+        prompt: "",
+        onPromptChange: () => {},
+        scope: "front",
+        onScopeChange: () => {},
+        budgetTier: "standard",
+        onBudgetTierChange: () => {},
+        creativityLevel: "bold",
+        onCreativityLevelChange: () => {},
+        loading: false,
+        recentPrompts: [],
+        preview: null,
+        onGenerate: () => {},
+        onCompareChange: () => {},
+        onKeep: () => {},
+        onDiscard: () => {},
+      }),
+    );
+    expect(html).toContain('aria-label="Copilot creativity level"');
+    expect(html).toContain("Bold Architectural");
+    expect(html).toContain("Chettinad Heritage");
+    expect(html).toContain("Cantilevered Timber Villa");
+    expect(html).toContain("Backlit CNC Jaali");
+    expect(html).toContain("Resort Tropical");
+  });
+
+  it("renders Homeowner Simple Mode 3-step guided panel", () => {
+    const html = renderToStaticMarkup(
+      createElement(SimpleModePanel, {
+        design: SAMPLE_DESIGN as ElevationDesign,
+        materials: SAMPLE_MATERIALS,
+        photorealDisabled: false,
+        photorealLoading: false,
+        onApplyPreset: () => {},
+        onPickMaterial: () => {},
+        onTintZone: () => {},
+        onRunCopilotPrompt: () => {},
+        onOpenPhotoreal: () => {},
+        onSwitchToPro: () => {},
+      }),
+    );
+    expect(html).toContain('data-testid="simple-mode-panel"');
+    expect(html).toContain("1-Tap Style Makeover");
+    expect(html).toContain("Chettinad Heritage");
+    expect(html).toContain("Outer Walls");
+    expect(html).toContain("Accent Wood / Stone");
+    expect(html).toContain("Balcony Railing");
+    expect(html).toContain("Render Photoreal Preview");
+  });
+
+  it("renders Tap-to-Fix Photo Overlay with color-coded detections and action toolbar", () => {
+    const html = renderToStaticMarkup(
+      createElement(PhotoDetectionOverlay, {
+        imageUrl: "/sample.png",
+        input: {
+          id: "inp_1",
+          project_id: "proj_1",
+          kind: "photo",
+          view: "front",
+          original_filename: "facade.png",
+          mime_type: "image/png",
+          file_format: "png",
+          size_bytes: 12000,
+          status: "analyzed",
+          error: null,
+          created_at: new Date().toISOString(),
+          analysis: {
+            method: "opencv_photo_v5",
+            summary: "2 openings detected",
+            findings: {
+              confidence_score: 0.52,
+              quality_warnings: ["Angled shot corrected"],
+              detected_facade_box: { x0_frac: 0.1, y0_frac: 0.1, x1_frac: 0.9, y1_frac: 0.9 },
+              overlay_boxes: [
+                { id: "pb_1", x: 0.2, y: 0.25, w: 0.14, h: 0.16, type: "window", floor: 1, provenance: "IMAGE_DERIVED" },
+                { id: "pb_2", x: 0.45, y: 0.55, w: 0.12, h: 0.28, type: "door", floor: 0, provenance: "USER_ENTERED" },
+                { id: "pb_3", x: 0.62, y: 0.22, w: 0.2, h: 0.16, type: "balcony", floor: 1, provenance: "IMAGE_DERIVED" },
+              ],
+            },
+          },
+        },
+      }),
+    );
+    expect(html).toContain('data-testid="photo-detection-overlay"');
+    expect(html).toContain("+ Add Window");
+    expect(html).toContain("+ Add Door");
+    expect(html).toContain("+ Add Balcony");
+    expect(html).toContain("Re-Sync 3D Structure");
+    expect(html).toContain("Angled shot corrected");
+    expect(html).toContain("2 AI derived");
   });
 });

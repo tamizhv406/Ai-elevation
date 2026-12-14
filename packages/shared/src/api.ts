@@ -4,7 +4,7 @@ import type { HomeScene } from "./home-scene";
 import type {
   ActivityItem, Approval, AuthResponse, BuildingInput, Comment, CopilotRequest, CopilotResponse, Customer, DashboardData,
   DimensionUnit, Elevation, ElevationDesign, ElevationDetail, ElevationVersion, FacadeAdvisorRequest, FacadeAdvisorResponse, GenerationJob, GeneratePreferences, InputKind,
-  Issue, Material, Message, Notification, Page, PhotorealRenderOut, PhotorealRenderRequest, Plan, Project, ProjectInput,
+  Issue, Material, Message, Notification, Page, PhotoDetectionsPatchRequest, PhotoDetectionsPatchResponse, PhotorealRenderOut, PhotorealRenderRequest, Plan, Project, ProjectInput,
   StructureGeometry, StructureSummary, StructureValidationReport, StructureVersion, StyleInfo, StyleTransferRequest, StyleTransferResponse, User,
 } from "./types";
 
@@ -219,6 +219,8 @@ export class ApiClient {
       this.post<BuildingInput>(`/floor-plans/${id}/calibrate`, b),
     updateFootprint: (id: string, b: { polygon_norm: [number, number][]; courtyards_norm?: [number, number][][]; walls?: Record<string, unknown>[]; confirm?: boolean }) =>
       this.patch<BuildingInput>(`/floor-plans/${id}/footprint`, b),
+    updatePhotoDetections: (id: string, b: PhotoDetectionsPatchRequest) =>
+      this.patch<PhotoDetectionsPatchResponse>(`/uploads/${id}/photo-detections`, b),
     remove: (id: string) => this.del(`/uploads/${id}`),
     reanalyze: (id: string, frontEdge?: string, pageNumber?: number) =>
       this.post<GenerationJob>(`/uploads/${id}/reanalyze`, undefined, { front_edge: frontEdge, page_number: pageNumber }),

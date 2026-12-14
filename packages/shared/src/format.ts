@@ -69,6 +69,13 @@ export const ELEMENT_LABEL: Record<string, string> = {
   corner_pilaster: "Stone Corner Pilaster",
   green_wall: "Vertical Garden Panel",
   nameplate_plaque: "House Nameplate",
+  compound_wall_gate: "Compound Wall & Sliding Main Gate",
+  parking_pergola: "Car Parking Pergola Shed",
+  rooftop_solar_array: "Rooftop Solar Panel Array",
+  water_tank_screen: "Concealed Water Tank Louver Box",
+  ac_louver_screen: "AC Outdoor Unit Louver Screen",
+  balcony_planter_greens: "Balcony Planter Box with Greens",
+  gate_pillar_lamp: "Gate Pillar Lamp & House Nameplate",
 };
 
 export const BUILDING_TYPE_LABEL: Record<string, string> = {

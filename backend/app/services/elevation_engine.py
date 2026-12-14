@@ -28,126 +28,136 @@ from app.schemas.geometry import ZONES, ElevationDesign, StructureGeometry
 
 ARCHETYPES: list[dict[str, Any]] = [
     {
-        "language": "Premium Minimalist",
-        "title": "Cantilevered Minimalist Blade & Recessed Bay",
-        "budget": "standard",
+        "language": "Indian Contemporary",
+        "title": "South Indian Chettinad Heritage",
+        "budget": "premium",
         "palette_override": {
-            "walls_primary": "paint_warm_white",
-            "walls_secondary": "paint_warm_white",
+            "walls_primary": "texture_weather_coat",
+            "walls_secondary": "tile_athangudi_veranda",
             "accent": "wood_teak",
-            "parapet": "paint_charcoal",
-            "trim": "metal_black_ms",
-            "plinth": "concrete_exposed",
+            "parapet": "stone_sandstone_beige",
+            "trim": "wood_teak",
+            "roof": "roof_terracotta_mangalore_tile",
+            "plinth": "stone_flame_granite",
         },
-        "treatments": ["recessed_bay", "roof_cantilever_cornice", "exterior_light"],
-        "canopy_variant": "single",
-        "canopy_depth": 0.95,
-        "balcony": "glass",
-        "cove": False,
+        "treatments": ["arched_entry", "sloped_chajja_rx", "corner_wrap_cladding", "pilasters", "wall_sconce_rhythm"],
+        "canopy_variant": "double",
+        "canopy_depth": 1.15,
+        "balcony": "jaali",
+        "cove": True,
         "uplights": True,
-        "summary": "White stucco with thin recessed teak inlay, cantilevered dark fascia cornice and minimal lighting.",
+        "color_temperature_k": 2700,
+        "summary": "Athangudi terracotta veranda accents, sloped Mangalore chajja hoods, carved teak arched portal and warm dusk sconces.",
     },
     {
-        "language": "Contemporary Luxury",
-        "title": "Monumental Stone Portal & Corner Wrap",
-        "budget": "luxury",
+        "language": "Modern Tropical",
+        "title": "Kerala Tropical Courtyard",
+        "budget": "premium",
         "palette_override": {
-            "walls_primary": "paint_ivory",
-            "walls_secondary": "stone_cladding_ashlar",
-            "accent": "metal_bronze_anodised",
-            "parapet": "stone_travertine",
-            "trim": "metal_bronze_anodised",
-            "glass": "glass_reflective_blue",
-            "plinth": "stone_granite_black",
+            "walls_primary": "texture_weather_coat",
+            "walls_secondary": "cladding_wpc_teak_fluted",
+            "accent": "wood_teak_louvers_h",
+            "parapet": "paint_warm_white",
+            "trim": "wood_teak",
+            "roof": "roof_terracotta_mangalore_tile",
+            "plinth": "stone_flame_granite",
         },
-        "treatments": ["portal_monument", "corner_wrap_cladding", "pilasters", "planter_box", "exterior_light"],
-        "canopy_variant": "double",
+        "treatments": ["tropical_pergola", "louvers", "sloped_chajja_rx", "planter_box", "wall_sconce_rhythm"],
+        "canopy_variant": "single",
         "canopy_depth": 1.18,
         "balcony": "glass",
         "cove": True,
         "uplights": True,
-        "summary": "Monumental bronze-trimmed stone portal with ivory walls, layered wrap-around ashlar cladding and cove lighting.",
-    },
-    {
-        "language": "Modern Tropical",
-        "title": "Cantilevered Timber Pergola & Shading Colonnade",
-        "budget": "premium",
-        "palette_override": {
-            "walls_primary": "texture_sand_finish",
-            "walls_secondary": "wood_teak_louvers_h",
-            "accent": "wood_teak",
-            "parapet": "paint_sand",
-            "trim": "wood_teak",
-            "roof": "roof_clay_mangalore",
-            "plinth": "stone_slate_stack",
-        },
-        "treatments": ["tropical_pergola", "angled_fins", "chajja", "louvers", "planter_box"],
-        "canopy_variant": "single",
-        "canopy_depth": 1.15,
-        "balcony": "glass",
-        "cove": True,
-        "uplights": False,
-        "summary": "Climate-responsive overhanging teak pergola, angled sun-shading vertical fins, deep window chajjas and planters.",
-    },
-    {
-        "language": "Indian Contemporary",
-        "title": "Perforated 3D Jaali Tower & Crested Parapet",
-        "budget": "premium",
-        "palette_override": {
-            "walls_primary": "paint_warm_white",
-            "walls_secondary": "tile_terracotta_jaali",
-            "accent": "paint_terracotta",
-            "parapet": "paint_charcoal",
-            "trim": "stone_sandstone_beige",
-            "plinth": "stone_sandstone_beige",
-        },
-        "treatments": ["jaali_tower", "louvered_parapet_crest", "stepped_portal", "chajja", "pilasters"],
-        "canopy_variant": "single",
-        "canopy_depth": 1.0,
-        "balcony": "jaali",
-        "cove": False,
-        "uplights": True,
-        "summary": "3D lattice terracotta jaali screen tower, sandstone-framed entry portal, eyebrow chajjas and louvered parapet crest.",
+        "color_temperature_k": 3000,
+        "summary": "Mangalore clay-tile canopy ethos, cantilevered teak pergola, deep monsoon chajjas, horizontal louvers and planter troughs.",
     },
     {
         "language": "Geometric Architectural",
-        "title": "Stepped Asymmetric Skyline & Slotted Box",
-        "budget": "premium",
-        "palette_override": {
-            "walls_primary": "paint_cool_grey",
-            "walls_secondary": "panel_fluted_charcoal",
-            "accent": "wood_hpl_walnut",
-            "parapet": "metal_black_ms",
-            "trim": "metal_black_ms",
-            "plinth": "concrete_exposed",
-        },
-        "treatments": ["stepped_skyline", "slotted_box_cladding", "frames", "louvers"],
-        "canopy_variant": "single",
-        "canopy_depth": 0.85,
-        "balcony": "metal",
-        "cove": True,
-        "uplights": True,
-        "summary": "High-low asymmetric stepped roof massing, dark metal portal frames, slotted charcoal ribs and horizontal louver tray.",
-    },
-    {
-        "language": "Premium Modern Signature",
-        "title": "Ribbed Signature Feature Pier & Double Canopy",
+        "title": "Ultra-Modern Cantilever Villa",
         "budget": "luxury",
         "palette_override": {
-            "walls_primary": "panel_fluted_warm_beige",
-            "walls_secondary": "stone_travertine",
-            "accent": "glass_tinted_grey",
-            "parapet": "metal_bronze_anodised",
-            "trim": "metal_bronze_anodised",
-            "plinth": "stone_granite_black",
+            "walls_primary": "paint_warm_white",
+            "walls_secondary": "cladding_charcoal_ribbed",
+            "accent": "cladding_wpc_teak_fluted",
+            "parapet": "paint_charcoal",
+            "trim": "metal_black_ms",
+            "glass": "glass_tinted_frosted",
+            "plinth": "stone_kadappa_black",
         },
-        "treatments": ["ribbed_signature_pier", "slatted_parapet_crown", "angled_fins_left", "corner_wrap_cladding", "exterior_light"],
+        "treatments": ["cantilever_l_frame", "ribbed_signature_pier", "angled_fins", "stepped_skyline", "wall_sconce_rhythm"],
         "canopy_variant": "double",
-        "canopy_depth": 1.28,
+        "canopy_depth": 1.24,
         "balcony": "glass",
         "cove": True,
         "uplights": True,
-        "summary": "Fluted warm beige massing anchored by a projected ribbed travertine focal pier, slatted parapet and double signature canopy.",
+        "color_temperature_k": 2800,
+        "summary": "Crisp white and charcoal ribbed cantilever L-frames, fluted WPC teak fins, tinted/frosted glass balustrade and linear cove lighting.",
+    },
+    {
+        "language": "Contemporary Luxury",
+        "title": "Contemporary Urban Jaali Duplex",
+        "budget": "premium",
+        "palette_override": {
+            "walls_primary": "texture_weather_coat",
+            "walls_secondary": "tile_terracotta_jaali",
+            "accent": "stone_sandstone_beige",
+            "parapet": "paint_charcoal",
+            "trim": "metal_bronze_anodised",
+            "glass": "glass_tinted_frosted",
+            "plinth": "stone_flame_granite",
+        },
+        "treatments": ["jaali_tower", "portal_monument", "louvered_parapet_crest", "sloped_chajja_rx", "wall_sconce_rhythm"],
+        "canopy_variant": "single",
+        "canopy_depth": 1.05,
+        "balcony": "jaali",
+        "cove": True,
+        "uplights": True,
+        "color_temperature_k": 2700,
+        "summary": "Full-height perforated terracotta & CNC jaali privacy tower, double-height stone portal frame and recessed warm cove glow.",
+    },
+    {
+        "language": "Premium Minimalist",
+        "title": "Minimalist Monolith & Warm Timber",
+        "budget": "standard",
+        "palette_override": {
+            "walls_primary": "concrete_white_precast",
+            "walls_secondary": "cladding_wpc_teak_fluted",
+            "accent": "wood_hpl_walnut",
+            "parapet": "paint_warm_white",
+            "trim": "metal_black_ms",
+            "glass": "glass_clear",
+            "plinth": "stone_flame_granite",
+        },
+        "treatments": ["recessed_bay", "fins", "roof_cantilever_cornice", "exterior_light"],
+        "canopy_variant": "single",
+        "canopy_depth": 0.96,
+        "balcony": "glass",
+        "cove": True,
+        "uplights": True,
+        "color_temperature_k": 3100,
+        "summary": "Clean precast monolith balanced by a flame-finished granite plinth, fluted timber louvers and frameless glass.",
+    },
+    {
+        "language": "Premium Modern Signature",
+        "title": "Coastal Resort Fusion",
+        "budget": "luxury",
+        "palette_override": {
+            "walls_primary": "texture_lime_wash",
+            "walls_secondary": "cladding_wpc_teak_fluted",
+            "accent": "tile_athangudi_veranda",
+            "parapet": "wood_teak",
+            "trim": "metal_bronze_anodised",
+            "glass": "glass_tinted_frosted",
+            "plinth": "stone_kadappa_black",
+        },
+        "treatments": ["tropical_pergola", "angled_fins_left", "slotted_box_cladding", "planter_box", "wall_sconce_rhythm"],
+        "canopy_variant": "double",
+        "canopy_depth": 1.22,
+        "balcony": "glass",
+        "cove": True,
+        "uplights": True,
+        "color_temperature_k": 2700,
+        "summary": "Breathable lime-plaster volumes, slatted breeze screens, warm sconce rhythm, pergola shade and lush greenery.",
     },
 ]
 
@@ -482,6 +492,8 @@ OPAQUE_TYPES = {
     "green_wall",
     "nameplate_plaque",
     "wall_sconce",
+    "ac_louver_screen",
+    "gate_pillar_lamp",
 }
 EPS = 1e-6
 
@@ -795,6 +807,52 @@ class _Builder:
         if self.add("parapet_decor", "front", px, pw, self.top_h + g.roof.parapet_height - 0.05, height, mat, depth=depth, variant=variant):
             self.notes.append(f"{variant.title()} parapet crown ({pw:.1f} m) creates a distinct roof silhouette.")
 
+    def arched_entry(self, mat: str, depth: float = 0.42):
+        doors = self.constraints["front_doors"] or [o for o in self.g.openings if o.facade == "front"]
+        if not doors:
+            return
+        d = doors[0]
+        w = min(self.g.width, d.width + 0.56)
+        x = max(0.0, min(self.g.width - w, d.x - 0.28))
+        h = min(self.g.floors[0].height, d.height + 0.45)
+        if self.add("arched_portal", "front", x, w, self.g.floor_base(d.floor), h, mat, depth=depth, variant="portal"):
+            self.notes.append("Heritage arched entry surround anchors the main veranda approach.")
+
+    def cantilever_l_frame(self, mat: str, depth: float = 0.58):
+        g = self.g
+        upper = [o for o in g.openings if o.facade == "front" and o.floor >= min(1, len(g.floors) - 1) and o.type != "ventilator"]
+        targets = upper or [o for o in g.openings if o.facade == "front" and o.type != "ventilator"]
+        if targets:
+            o = max(targets, key=lambda op: op.width * op.height)
+            pad = 0.28
+            base = g.floor_base(o.floor) + o.sill
+            self.add("frame_box", "front", max(0.0, o.x - pad), o.width + 2 * pad, max(0.1, base - 0.16), o.height + 0.34, mat, depth=depth, variant="portal")
+        if g.balconies:
+            b = max([bl for bl in g.balconies if bl.facade == "front"] or g.balconies, key=lambda bl: bl.width)
+            if b.facade == "front":
+                y0 = max(g.plinth_height, g.floor_base(b.floor) - 0.15)
+                self.add("frame_box", "front", max(0.0, b.x - 0.2), min(g.width, b.width + 0.4), y0, min(self.top_h - y0, 2.75), mat, depth=max(0.45, depth), variant="portal")
+        self.notes.append("Cantilevered L-frame box projections layer balcony and glazing depth.")
+
+    def sloped_chajja_rx(self, mat: str, depth: float = 0.66):
+        top_fl = max(f.index for f in self.constraints["constructed_floors"])
+        placed = 0
+        for o in self.g.openings:
+            if o.facade not in ("front", "right") or o.floor > top_fl or o.type not in ("window", "door"):
+                continue
+            top = self.g.floor_base(o.floor) + o.sill + o.height
+            placed += self.add("sloped_chajja", o.facade, max(0.0, o.x - 0.18), o.width + 0.36, top + 0.04, 0.32, mat, depth=depth)
+        if placed:
+            self.notes.append(f"{placed} sloped Mangalore-style rain chajja hood(s) shade openings.")
+
+    def wall_sconce_rhythm(self, mat: str):
+        strips = free_strips(self.g, "front", self.g.plinth_height + 1.2, self.g.plinth_height + 2.3, margin=0.1, min_w=0.35)
+        placed = 0
+        for a, b in strips[:2]:
+            placed += self.add("wall_sconce", "front", (a + b) / 2 - 0.12, 0.24, self.g.plinth_height + 1.65, 0.42, mat, depth=0.14)
+        if placed:
+            self.notes.append(f"{placed} dual-beam warm wall-washer sconce(s) sculpt elevation relief at dusk.")
+
 
 def generate_design(
     geometry: dict,
@@ -897,6 +955,14 @@ def generate_design(
             b.exterior_light(zones["window_frames"])
         elif t == "parapet_decor":
             b.parapet_decor(accent, variant="slatted")
+        elif t == "arched_entry":
+            b.arched_entry(trim, depth=0.42)
+        elif t == "cantilever_l_frame":
+            b.cantilever_l_frame(trim, depth=0.58)
+        elif t == "sloped_chajja_rx":
+            b.sloped_chajja_rx(zones.get("roof", trim), depth=0.66)
+        elif t == "wall_sconce_rhythm":
+            b.wall_sconce_rhythm(zones.get("window_frames", trim))
 
     b.entrance_canopy(
         zones["trim"] if style != "traditional_indian" else zones["parapet"],
@@ -916,8 +982,8 @@ def generate_design(
     lighting = {
         "facade_uplights": bool(lighting_pref.get("facade_uplights", archetype["uplights"] or spec["budget"] in ("premium", "luxury"))),
         "cove_lighting": bool(lighting_pref.get("cove_lighting", archetype["cove"])),
-        "color_temperature_k": int(lighting_pref.get("color_temperature_k", 2700 if style in ("luxury", "tropical", "traditional_indian") else 3200)),
-        "intensity": float(lighting_pref.get("intensity", 1.0)),
+        "color_temperature_k": int(lighting_pref.get("color_temperature_k", archetype.get("color_temperature_k", 2700 if style in ("luxury", "tropical", "traditional_indian") else 3200))),
+        "intensity": float(lighting_pref.get("intensity", 1.15 if archetype.get("cove") else 1.0)),
     }
     budget = prefs.get("budget") if prefs.get("budget") in ("budget", "standard", "premium", "luxury") else archetype.get("budget", spec["budget"])
     color_overrides = prefs.get("palette") or {}

@@ -458,10 +458,12 @@ def build_geometry(project: Project, inputs: list[BuildingInput]) -> tuple[dict,
         oh = min(oh, max(0.25, floor_height - sill - 0.05))
         if oh <= 0.25:
             continue
+        raw_prov = o.get("provenance")
+        op_prov = raw_prov if raw_prov in ("measured", "inferred", "user_confirmed", "model_import") else "inferred"
         op_item: dict[str, Any] = {
             "id": _short_id("op"), "facade": facade, "floor": fl, "type": typ,
             "x": round(ox, 3), "width": round(ow, 3), "sill": round(sill, 3), "height": round(oh, 3),
-            "provenance": "inferred",
+            "provenance": op_prov,
             "height_known": h_known,
             "verification_status": o.get("verification_status", "needs_review" if not h_known else "detected"),
             "evidence_source": o.get("evidence_source"),
@@ -486,12 +488,14 @@ def build_geometry(project: Project, inputs: list[BuildingInput]) -> tuple[dict,
         bw = max(0.8, min(length, float(b.get("width_frac", 0.25)) * length))
         bx = max(0.0, min(length - bw, float(b.get("x_frac", 0)) * length))
         bd = max(0.5, min(3.5, float(b.get("depth_m", 1.2))))
+        bal_prov = b.get("provenance") if b.get("provenance") in ("measured", "inferred", "user_confirmed", "model_import") else "inferred"
         if not any(x["facade"] == facade and x["floor"] == fl and bx < x["x"] + x["width"] and x["x"] < bx + bw for x in geometry["balconies"]):
             geometry["balconies"].append({
                 "id": _short_id("bal"), "facade": facade, "floor": fl,
                 "x": round(bx, 3), "width": round(bw, 3), "depth": round(bd, 3),
                 "kind": b.get("kind", "projected"), "has_supports": bool(b.get("has_supports", False)),
-                "provenance": "inferred",
+                "provenance": bal_prov,
+                "verification_status": b.get("verification_status", "inferred"),
             })
 
     # Convert detected porches
@@ -594,6 +598,35 @@ def missing_requirements(geometry: dict) -> list[str]:
         if prov.get(key) not in ("user_confirmed", "measured", "model_import"):
             missing.append(label)
     return missing
+
+
+def merge_manual_edits(geometry: dict, previous_geometry: dict | None) -> dict:
+    """Preserve user-confirmed or measured fields/entities from an existing structure version."""
+    if not previous_geometry:
+        return geometry
+    cg = previous_geometry
+    if cg.get("provenance", {}).get("width") == "user_confirmed":
+        geometry["width"] = cg["width"]
+        geometry["width_known"] = True
+        geometry["provenance"]["width"] = "user_confirmed"
+    if cg.get("provenance", {}).get("depth") == "user_confirmed":
+        geometry["depth"] = cg["depth"]
+        geometry["depth_known"] = True
+        geometry["provenance"]["depth"] = "user_confirmed"
+    if cg.get("provenance", {}).get("footprint") in ("user_confirmed", "measured") and cg.get("footprint_polygon"):
+        geometry["footprint_polygon"] = cg["footprint_polygon"]
+        geometry["provenance"]["footprint"] = cg["provenance"]["footprint"]
+    if cg.get("provenance", {}).get("walls") in ("user_confirmed", "measured") and cg.get("walls"):
+        geometry["walls"] = cg["walls"]
+        geometry["provenance"]["walls"] = cg["provenance"]["walls"]
+    for k in ("openings", "balconies", "pillars", "porches"):
+        manual = [x for x in (cg.get(k) or []) if x.get("provenance") in ("user_confirmed", "measured")]
+        if manual:
+            existing_ids = {m.get("id") for m in manual}
+            geometry[k] = manual + [x for x in (geometry.get(k) or []) if x.get("id") not in existing_ids]
+    if (cg.get("staircase") or {}).get("provenance") == "user_confirmed":
+        geometry["staircase"] = cg["staircase"]
+    return geometry
 
 
 # ------------------------------------------------------------------------------ persistence

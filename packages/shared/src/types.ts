@@ -137,6 +137,53 @@ export interface AnalysisValue {
   note?: string;
 }
 
+export type PhotoBoxType = "door" | "window" | "balcony";
+export type PhotoBoxProvenance = "IMAGE_DERIVED" | "USER_ENTERED";
+
+export interface PhotoOverlayBox {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  type: PhotoBoxType;
+  floor: number;
+  provenance: PhotoBoxProvenance;
+  confidence?: number;
+  modified?: boolean;
+}
+
+export interface PhotoFacadeBox {
+  x0_frac: number;
+  y0_frac: number;
+  x1_frac: number;
+  y1_frac: number;
+}
+
+export interface PhotoDetectionBoxPatch {
+  id?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  type: PhotoBoxType;
+  floor: number;
+  provenance?: PhotoBoxProvenance;
+  confidence?: number;
+  modified?: boolean;
+}
+
+export interface PhotoDetectionsPatchRequest {
+  boxes: PhotoDetectionBoxPatch[];
+  facade_box?: PhotoFacadeBox | null;
+  resync_structure?: boolean;
+}
+
+export interface PhotoDetectionsPatchResponse {
+  input: BuildingInput;
+  structure_version?: StructureVersion | null;
+}
+
 export interface Analysis {
   method?: string;
   summary?: string;
@@ -146,6 +193,10 @@ export interface Analysis {
     height?: AnalysisValue;
     floor_count?: AnalysisValue;
     openings?: unknown[];
+    overlay_boxes?: PhotoOverlayBox[];
+    detected_facade_box?: PhotoFacadeBox & { x0?: number; y0?: number; x1?: number; y1?: number };
+    confidence_score?: number;
+    quality_warnings?: string[];
   };
   warnings?: string[];
   overlay_key?: string | null;
@@ -434,7 +485,9 @@ export type ElementType =
   | "canopy" | "pergola" | "jaali_screen" | "pilaster" | "band"
   | "planter_box" | "exterior_light" | "feature_wall" | "parapet_decor"
   | "arched_portal" | "wall_sconce" | "cnc_screen" | "sloped_chajja"
-  | "corner_pilaster" | "green_wall" | "nameplate_plaque";
+  | "corner_pilaster" | "green_wall" | "nameplate_plaque"
+  | "compound_wall_gate" | "parking_pergola" | "rooftop_solar_array"
+  | "water_tank_screen" | "ac_louver_screen" | "balcony_planter_greens" | "gate_pillar_lamp";
 
 export interface DesignElement {
   id: string;
@@ -529,6 +582,7 @@ export interface ElevationVersion {
 export type CopilotFacadeScope = "front" | "all";
 export type CopilotBudgetTier = Budget;
 export type CopilotLightingMood = "daylight" | "golden_hour" | "dusk";
+export type CopilotCreativityLevel = "balanced" | "bold";
 
 export interface CopilotRequest {
   prompt: string;
@@ -536,6 +590,7 @@ export interface CopilotRequest {
   facade_scope?: CopilotFacadeScope;
   budget?: Budget;
   budget_tier?: CopilotBudgetTier | "economy";
+  creativity_level?: CopilotCreativityLevel;
 }
 
 export interface CopilotChangeItem {

@@ -135,11 +135,23 @@ def test_health_and_cookie_attributes_and_idempotent_seed(client, db):
 
     from app.models import Elevation, Material, Project, User
     from app.seed import seed_demo, seed_reference
+    from app.services.catalog import MATERIALS
 
     seed_reference(db)
     seed_demo(db)
     seed_demo(db)
-    assert db.scalar(select(func.count()).select_from(Material)) == 50
+    assert db.scalar(select(func.count()).select_from(Material)) == len(MATERIALS)
+    for code in (
+        "roof_terracotta_mangalore_tile",
+        "cladding_wpc_teak_fluted",
+        "cladding_charcoal_ribbed",
+        "stone_flame_granite",
+        "stone_kadappa_black",
+        "texture_weather_coat",
+        "tile_athangudi_veranda",
+        "glass_tinted_frosted",
+    ):
+        assert db.scalar(select(Material).where(Material.code == code)) is not None
     demo_count = db.scalar(
         select(func.count()).select_from(User).where(
             User.email.in_(["designer@demo.example.com", "admin@demo.example.com", "customer@demo.example.com"])

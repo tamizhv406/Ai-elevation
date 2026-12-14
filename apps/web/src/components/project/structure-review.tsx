@@ -22,6 +22,7 @@ import { useAsync, useRafThrottled } from "@/lib/hooks";
 import { cn, errorMessage } from "@/lib/utils";
 import { useMaterials, useProject } from "./context";
 import { FloorplanWorkbench } from "./floorplan-workbench";
+import { PhotoDetectionOverlay } from "./photo-detection-overlay";
 
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 const facadeLen = (g: StructureGeometry, f: Facade) => (f === "front" || f === "rear" ? g.width : g.depth);
@@ -1307,19 +1308,34 @@ export function StructureReview() {
       {/* Photograph Lightbox Modal */}
       <Modal open={!!photoPreview} onClose={() => setPhotoPreview(null)} size="xl"
         title={photoPreview ? `${photoPreview.input.original_filename} (${photoPreview.input.view.replace(/_/g, " ")})` : ""}
-        description="Building photograph inspected alongside detection overlay.">
+        description="Tap any box to move, resize, reclassify or remove false positives, then click Re-Sync 3D Structure.">
         {photoPreview && (
           <div className="space-y-3">
-            {photoPreview.input.analysis?.overlay_key && (
-              <div className="flex justify-end">
-                <Button size="sm" variant="secondary" onClick={() => setPhotoPreview((p) => (p ? { ...p, overlay: !p.overlay } : null))}>
-                  {photoPreview.overlay ? "Show original photo" : "Show detection overlay"}
-                </Button>
-              </div>
+            {photoPreview.input.status === "analyzed" ? (
+              <PhotoDetectionOverlay
+                input={photoPreview.input}
+                imageUrl={api.uploads.fileUrl(photoPreview.input.id)}
+                readOnly={!canEdit}
+                onSynced={(res) => {
+                  setPhotoPreview({ input: res.input, overlay: false });
+                  if (res.structure_version) {
+                    setVersion(res.structure_version);
+                    setVersionId(res.structure_version.id);
+                    setG(structuredClone(res.structure_version.geometry));
+                    setPast([]);
+                    setFuture([]);
+                    setDirty(false);
+                  }
+                  void inputs.reload();
+                  void summary.reload();
+                  void reloadProject();
+                }}
+              />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img alt={photoPreview.input.original_filename} className="mx-auto max-h-[70vh] rounded-lg"
+                src={api.uploads.fileUrl(photoPreview.input.id)} />
             )}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img alt={photoPreview.input.original_filename} className="mx-auto max-h-[70vh] rounded-lg"
-              src={photoPreview.overlay ? api.uploads.overlayUrl(photoPreview.input.id) : api.uploads.fileUrl(photoPreview.input.id)} />
           </div>
         )}
       </Modal>

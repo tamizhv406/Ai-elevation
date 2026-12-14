@@ -2,6 +2,7 @@
 
 import type {
   CopilotBudgetTier,
+  CopilotCreativityLevel,
   CopilotFacadeScope,
   ExtendedPreviewProposal,
 } from "@aes/shared";
@@ -12,24 +13,32 @@ import { cn } from "@/lib/utils";
 
 export const COPILOT_QUICK_CHIPS: { label: string; prompt: string }[] = [
   {
-    label: "Kerala Tropical",
-    prompt: "Kerala tropical front elevation with teak wood louvers, warm dusk lights and glass railing",
+    label: "Chettinad Heritage",
+    prompt: "Chettinad heritage elevation with Athangudi terracotta veranda tiles, carved teak arched portal, sloped Mangalore chajja and warm dusk sconces",
+  },
+  {
+    label: "Cantilevered Timber Villa",
+    prompt: "Ultra-modern cantilevered timber villa with charcoal ribbed cladding, fluted WPC teak louvers, box frame and warm linear dusk lights",
+  },
+  {
+    label: "Backlit CNC Jaali",
+    prompt: "Contemporary urban facade with backlit CNC laser-cut metal jaali screen, sandstone cladding, tinted glass railing and warm dusk glow",
+  },
+  {
+    label: "Resort Tropical",
+    prompt: "Coastal resort tropical facade with lime-wash plaster, fluted teak slats, rooftop pergola, balcony planter greens and sloped clay tiles",
   },
   {
     label: "Luxury Dusk Glow",
     prompt: "Contemporary luxury facade with travertine stone, bronze accents, wall sconce lights and warm dusk glow",
   },
   {
-    label: "Minimalist White & Wood",
-    prompt: "Minimalist white stucco with wood accent, cantilevered cornice and glass railing",
+    label: "Kerala Tropical",
+    prompt: "Kerala tropical front elevation with teak wood louvers, warm dusk lights and glass railing",
   },
   {
     label: "Indian Jaali & Sandstone",
     prompt: "Indian contemporary facade with terracotta jaali screen, beige sandstone portal and sloped chajja hoods",
-  },
-  {
-    label: "Budget Clean Modern",
-    prompt: "Budget clean modern elevation with warm white paint, clean floor bands and clear facade",
   },
 ];
 
@@ -45,6 +54,8 @@ export function CopilotBar({
   onScopeChange,
   budgetTier,
   onBudgetTierChange,
+  creativityLevel = "balanced",
+  onCreativityLevelChange,
   loading,
   recentPrompts,
   preview,
@@ -60,6 +71,8 @@ export function CopilotBar({
   onScopeChange: (scope: CopilotFacadeScope) => void;
   budgetTier: CopilotBudgetTier;
   onBudgetTierChange: (tier: CopilotBudgetTier) => void;
+  creativityLevel?: CopilotCreativityLevel;
+  onCreativityLevelChange?: (level: CopilotCreativityLevel) => void;
   loading: boolean;
   recentPrompts: string[];
   preview: CopilotPreviewBanner | null;
@@ -216,6 +229,29 @@ export function CopilotBar({
               )}
             >
               {tier.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Creativity level toggle */}
+        <div role="group" aria-label="Copilot creativity level" className="flex rounded-lg border border-bronze/25 bg-beige-100/40 p-0.5 text-[11px]">
+          {(
+            [
+              { v: "balanced", label: "Balanced" },
+              { v: "bold", label: "Bold Architectural" },
+            ] as const
+          ).map((lvl) => (
+            <button
+              key={lvl.v}
+              type="button"
+              aria-pressed={creativityLevel === lvl.v}
+              onClick={() => onCreativityLevelChange?.(lvl.v)}
+              className={cn(
+                "rounded-md px-2 py-0.5 font-medium transition-colors",
+                creativityLevel === lvl.v ? "bg-white text-bronze shadow-xs" : "text-charcoal-600 hover:text-charcoal",
+              )}
+            >
+              {lvl.label}
             </button>
           ))}
         </div>

@@ -167,28 +167,7 @@ def rebuild_3d_model(project_id: str, body: Rebuild3dIn | None = None, user: Use
 
     geometry, warnings, meta = svc.build_geometry(project, analyzed)
     if opts.preserve_manual_edits and cur:
-        cg = cur.geometry or {}
-        if cg.get("provenance", {}).get("width") == "user_confirmed":
-            geometry["width"] = cg["width"]
-            geometry["width_known"] = True
-            geometry["provenance"]["width"] = "user_confirmed"
-        if cg.get("provenance", {}).get("depth") == "user_confirmed":
-            geometry["depth"] = cg["depth"]
-            geometry["depth_known"] = True
-            geometry["provenance"]["depth"] = "user_confirmed"
-        if cg.get("provenance", {}).get("footprint") in ("user_confirmed", "measured") and cg.get("footprint_polygon"):
-            geometry["footprint_polygon"] = cg["footprint_polygon"]
-            geometry["provenance"]["footprint"] = cg["provenance"]["footprint"]
-        if cg.get("provenance", {}).get("walls") in ("user_confirmed", "measured") and cg.get("walls"):
-            geometry["walls"] = cg["walls"]
-            geometry["provenance"]["walls"] = cg["provenance"]["walls"]
-        for k in ("openings", "balconies", "pillars", "porches"):
-            manual = [x for x in (cg.get(k) or []) if x.get("provenance") in ("user_confirmed", "measured")]
-            if manual:
-                existing_ids = {m.get("id") for m in manual}
-                geometry[k] = manual + [x for x in (geometry.get(k) or []) if x.get("id") not in existing_ids]
-        if (cg.get("staircase") or {}).get("provenance") == "user_confirmed":
-            geometry["staircase"] = cg["staircase"]
+        geometry = svc.merge_manual_edits(geometry, cur.geometry)
 
     has_dims = bool(geometry.get("width_known") and geometry.get("depth_known"))
     if not has_dims and not opts.accept_preliminary:

@@ -936,6 +936,145 @@ function elementParts(g: StructureGeometry, el: DesignElement, parts: Part[], li
       }
       break;
     }
+    case "compound_wall_gate": {
+      const pierW = Math.min(0.45, Math.max(0.28, el.width * 0.09));
+      const gateW = Math.max(0.8, el.width * 0.48);
+      const wallL = Math.max(0.25, (el.width - gateW - 2 * pierW) * 0.5);
+      const wallD = Math.min(0.32, Math.max(0.2, el.depth * 0.72));
+      const offsetOut = 0.08;
+      // Left & right masonry compound wall bays + top stone coping
+      push(el.x, wallL, el.y, el.height * 0.88, offsetOut, wallD);
+      push(el.x - 0.03, wallL + 0.06, el.y + el.height * 0.88, 0.07, offsetOut - 0.02, wallD + 0.04, { material: design.zones.trim });
+      const rightStart = el.x + wallL + 2 * pierW + gateW;
+      if (wallL > 0.2) {
+        push(rightStart, wallL, el.y, el.height * 0.88, offsetOut, wallD);
+        push(rightStart - 0.03, wallL + 0.06, el.y + el.height * 0.88, 0.07, offsetOut - 0.02, wallD + 0.04, { material: design.zones.trim });
+      }
+      // Twin gate pillars + caps
+      const pxL = el.x + wallL;
+      const pxR = pxL + pierW + gateW;
+      for (const px of [pxL, pxR]) {
+        push(px, pierW, el.y, el.height, offsetOut - 0.02, el.depth, { material: design.zones.walls_secondary });
+        push(px - 0.03, pierW + 0.06, el.y + el.height, 0.08, offsetOut - 0.05, el.depth + 0.06, { material: design.zones.trim });
+      }
+      // Sliding gate steel perimeter rails + vertical WPC/MS infill slats
+      const gx = pxL + pierW;
+      const gOff = offsetOut + 0.06;
+      push(gx, gateW, el.y + 0.08, 0.06, gOff, 0.06, { material: design.zones.window_frames });
+      push(gx, gateW, el.y + el.height * 0.82, 0.06, gOff, 0.06, { material: design.zones.window_frames });
+      const slatCount = Math.max(4, Math.min(18, Math.round(gateW / 0.18)));
+      for (let i = 0; i < slatCount; i++) {
+        const sx = gx + 0.05 + (i * Math.max(0.05, gateW - 0.14)) / Math.max(1, slatCount - 1);
+        push(sx, 0.045, el.y + 0.12, el.height * 0.72, gOff, 0.045, { material: design.zones.accent });
+      }
+      break;
+    }
+    case "parking_pergola": {
+      const post = 0.13;
+      const beamH = 0.16;
+      const yTop = el.y + el.height;
+      // Front corner support posts + base plates + projecting steel/timber pergola roof rafters
+      for (const px of [el.x + 0.04, el.x + el.width - post - 0.04]) {
+        push(px, post, el.y + 0.06, Math.max(0.4, el.height - 0.06), el.depth - post - 0.06, post, { material: design.zones.window_frames });
+        push(px - 0.03, post + 0.06, el.y, 0.06, el.depth - post - 0.09, post + 0.06, { material: design.zones.trim });
+      }
+      push(el.x, el.width, yTop - beamH, beamH, el.depth - 0.2, 0.18, { material: design.zones.window_frames });
+      push(el.x, el.width, yTop - beamH, beamH, 0.02, 0.14, { material: design.zones.trim });
+      const rafters = Math.max(3, Math.min(14, el.count ?? 7));
+      for (let i = 0; i < rafters; i++) {
+        const rx = el.x + 0.06 + (i * Math.max(0.06, el.width - 0.18)) / Math.max(1, rafters - 1);
+        push(rx, 0.06, yTop, 0.09, 0.04, Math.max(0.2, el.depth - 0.08));
+      }
+      push(el.x + 0.04, Math.max(0.2, el.width - 0.08), yTop + 0.09, 0.03, 0.06, Math.max(0.2, el.depth - 0.12), {
+        material: design.zones.glass,
+      });
+      break;
+    }
+    case "rooftop_solar_array": {
+      // Dark photovoltaic panel modules on tilted aluminum mounting rails
+      const panels = Math.max(2, Math.min(10, el.count ?? 6));
+      const pw = Math.max(0.32, (el.width - (panels - 1) * 0.05) / panels);
+      push(el.x, el.width, el.y + 0.02, 0.06, -el.depth * 0.2, el.depth * 0.85, { material: "metal_aluminium_brushed" });
+      for (let i = 0; i < panels; i++) {
+        const px = el.x + i * (pw + 0.05);
+        push(px + pw * 0.2, 0.045, el.y + 0.06, Math.max(0.15, el.height * 0.65), -el.depth * 0.55, 0.05, { material: "metal_aluminium_brushed" });
+        push(px, pw, el.y + Math.max(0.12, el.height * 0.35), 0.045, -el.depth * 0.72, Math.max(0.3, el.depth * 0.75), {
+          material: "paint_charcoal",
+          color: "#1B2538",
+        });
+        push(px, pw, el.y + Math.max(0.16, el.height * 0.39), 0.015, -el.depth * 0.72, 0.035, { material: "metal_ss_brushed" });
+      }
+      break;
+    }
+    case "water_tank_screen": {
+      const post = 0.09;
+      for (const px of [el.x, el.x + el.width - post]) {
+        push(px, post, el.y, el.height, -el.depth + post, post, { material: design.zones.trim });
+        push(px, post, el.y, el.height, -post, post, { material: design.zones.trim });
+      }
+      push(el.x - 0.04, el.width + 0.08, el.y + el.height - 0.08, 0.08, -el.depth - 0.04, el.depth + 0.08, { material: design.zones.trim });
+      const slats = Math.max(4, Math.min(14, el.count ?? 8));
+      for (let i = 0; i < slats; i++) {
+        const sy = el.y + 0.08 + (i * Math.max(0.1, el.height - 0.22)) / Math.max(1, slats - 1);
+        push(el.x + post, Math.max(0.1, el.width - 2 * post), sy, 0.045, -0.05, 0.05);
+      }
+      break;
+    }
+    case "ac_louver_screen": {
+      const ft = 0.045;
+      push(el.x, el.width, el.y, ft, 0, el.depth, { material: design.zones.window_frames });
+      push(el.x, el.width, el.y + el.height - ft, ft, 0, el.depth, { material: design.zones.window_frames });
+      push(el.x, ft, el.y, el.height, 0, el.depth, { material: design.zones.window_frames });
+      push(el.x + el.width - ft, ft, el.y, el.height, 0, el.depth, { material: design.zones.window_frames });
+      // Concealed dark condenser core + crisp front airflow slats
+      push(el.x + ft, Math.max(0.1, el.width - 2 * ft), el.y + ft, Math.max(0.1, el.height - 2 * ft), 0.02, Math.max(0.06, el.depth * 0.55), {
+        material: "paint_charcoal",
+        color: "#22262A",
+      });
+      const blades = Math.max(4, Math.min(12, el.count ?? 6));
+      for (let i = 0; i < blades; i++) {
+        const by = el.y + ft + 0.04 + (i * Math.max(0.06, el.height - 2 * ft - 0.1)) / Math.max(1, blades - 1);
+        push(el.x + ft, Math.max(0.1, el.width - 2 * ft), by, 0.036, Math.max(0.08, el.depth - 0.06), 0.055);
+      }
+      break;
+    }
+    case "balcony_planter_greens": {
+      const boxH = Math.max(0.2, el.height * 0.54);
+      const rimH = 0.05;
+      const plantH = Math.max(0.14, el.height - boxH);
+      push(el.x, el.width, el.y, boxH, 0, el.depth);
+      push(el.x - 0.03, el.width + 0.06, el.y + boxH - rimH, rimH, -0.01, el.depth + 0.04, { material: design.zones.trim });
+      const tufts = Math.max(3, Math.min(10, Math.round(el.width / 0.32)));
+      const tw = Math.max(0.14, (el.width - 0.08) / tufts);
+      for (let i = 0; i < tufts; i++) {
+        push(el.x + 0.04 + i * tw + 0.01, Math.max(0.08, tw - 0.02), el.y + boxH, plantH * (i % 2 === 0 ? 1.0 : 0.8), 0.03, Math.max(0.1, el.depth * 0.85), {
+          material: "paint_sage",
+          color: i % 2 === 0 ? "#35653B" : "#4E824B",
+        });
+      }
+      break;
+    }
+    case "gate_pillar_lamp": {
+      const warm = kelvinToHex(design.lighting.color_temperature_k);
+      const plateH = el.height * 0.42;
+      // Backlit house nameplate lower block + warm pillar top lantern cage
+      push(el.x, el.width, el.y, plateH, 0, Math.max(0.04, el.depth * 0.5), { material: "paint_charcoal" });
+      push(el.x + 0.05, Math.max(0.08, el.width - 0.1), el.y + plateH * 0.48, 0.04, Math.max(0.04, el.depth * 0.5), 0.02, { material: design.zones.trim });
+      const lampW = Math.max(0.16, el.width * 0.56);
+      const lampX = el.x + (el.width - lampW) / 2;
+      const lampY = el.y + plateH + 0.06;
+      const lampH = Math.max(0.18, el.height - plateH - 0.08);
+      push(lampX, lampW, lampY, 0.04, 0, el.depth, { material: design.zones.trim });
+      push(lampX + 0.025, Math.max(0.08, lampW - 0.05), lampY + 0.04, Math.max(0.1, lampH - 0.08), 0.02, Math.max(0.06, el.depth * 0.78), {
+        material: "paint_warm_white",
+        color: warm,
+      });
+      push(lampX - 0.02, lampW + 0.04, lampY + lampH - 0.045, 0.045, -0.01, el.depth + 0.02, { material: design.zones.trim });
+      const pos = facadeBox(fr, el.x + el.width / 2, 0.01, lampY + lampH * 0.5, 0.01, el.depth + 0.05, 0.01).center;
+      const tgt = facadeBox(fr, el.x + el.width / 2, 0.01, Math.max(0.05, el.y - 0.6), 0.01, 0.04, 0.01).center;
+      lights.push({ type: "spot", position: pos, target: tgt, colorK: design.lighting.color_temperature_k, intensity: 1.15 * design.lighting.intensity });
+      break;
+    }
     default:
       push(el.x, el.width, el.y, el.height, 0, el.depth);
   }
@@ -1755,6 +1894,8 @@ export const OPAQUE_ELEMENT_TYPES = new Set([
   "green_wall",
   "nameplate_plaque",
   "wall_sconce",
+  "ac_louver_screen",
+  "gate_pillar_lamp",
 ]);
 
 export interface FacadeRect {

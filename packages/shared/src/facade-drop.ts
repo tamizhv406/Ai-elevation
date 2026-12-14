@@ -28,7 +28,8 @@ export type SymbolCategory =
   | "Frames & Portals"
   | "Cladding & Walls"
   | "Lighting & Decor"
-  | "Balcony & Entry";
+  | "Balcony & Entry"
+  | "Site & Utility";
 
 export const SYMBOL_CATEGORIES: SymbolCategory[] = [
   "All",
@@ -37,6 +38,7 @@ export const SYMBOL_CATEGORIES: SymbolCategory[] = [
   "Cladding & Walls",
   "Lighting & Decor",
   "Balcony & Entry",
+  "Site & Utility",
 ];
 
 export interface SymbolSpec {
@@ -316,6 +318,89 @@ export const SYMBOL_SPECS: SymbolSpec[] = [
     minSize: { width: 0.3, height: 0.25 },
     defaultMaterial: "cladding_wpc_teak",
     preset: { variant: "balcony" },
+  },
+  {
+    id: "balcony_planter_greens",
+    type: "balcony_planter_greens",
+    title: "Balcony Planter Box with Greens",
+    tag: "Foliage Trough",
+    category: "Balcony & Entry",
+    hint: "Deep balcony trough with coping stone collar and layered tropical greens",
+    defaultSize: { width: 1.9, height: 0.56, depth: 0.44 },
+    minSize: { width: 0.4, height: 0.28 },
+    defaultMaterial: "cladding_wpc_teak_fluted",
+  },
+
+  // Site & Utility
+  {
+    id: "compound_wall_gate",
+    type: "compound_wall_gate",
+    title: "Compound Wall & Sliding Main Gate",
+    tag: "Boundary & Gate",
+    category: "Site & Utility",
+    hint: "Stone-clad boundary compound wall with MS/wood slatted sliding main gate",
+    defaultSize: { width: 4.5, height: 1.45, depth: 0.48 },
+    minSize: { width: 1.8, height: 0.9 },
+    defaultMaterial: "stone_flame_granite",
+  },
+  {
+    id: "parking_pergola",
+    type: "parking_pergola",
+    title: "Car Parking Pergola Shed",
+    tag: "Carport Canopy",
+    category: "Site & Utility",
+    hint: "Cantilevered steel and fluted-teak car parking shed with rain skylight",
+    defaultSize: { width: 3.4, height: 2.55, depth: 2.6 },
+    minSize: { width: 1.8, height: 2.0 },
+    defaultMaterial: "cladding_wpc_teak_fluted",
+    preset: { count: 7, bracket_style: "cantilever" },
+  },
+  {
+    id: "rooftop_solar_array",
+    type: "rooftop_solar_array",
+    title: "Rooftop Solar Panel Array",
+    tag: "Solar PV",
+    category: "Site & Utility",
+    hint: "Tilted rooftop solar photovoltaic panel array on anodised aluminium rails",
+    defaultSize: { width: 3.2, height: 0.75, depth: 1.6 },
+    minSize: { width: 1.0, height: 0.4 },
+    defaultMaterial: "metal_black_ms",
+    preset: { count: 6 },
+  },
+  {
+    id: "water_tank_screen",
+    type: "water_tank_screen",
+    title: "Concealed Water Tank Louver Box",
+    tag: "Rooftop Utility",
+    category: "Site & Utility",
+    hint: "Ventilated louvered architectural screen concealing overhead water tank",
+    defaultSize: { width: 1.8, height: 1.45, depth: 1.35 },
+    minSize: { width: 0.8, height: 0.7 },
+    defaultMaterial: "cladding_wpc_teak_fluted",
+    preset: { count: 8 },
+  },
+  {
+    id: "ac_louver_screen",
+    type: "ac_louver_screen",
+    title: "AC Outdoor Unit Louver Screen",
+    tag: "Ventilated Cover",
+    category: "Site & Utility",
+    hint: "Powder-coated matte architectural louvered enclosure hiding AC condenser unit",
+    defaultSize: { width: 1.05, height: 0.85, depth: 0.42 },
+    minSize: { width: 0.6, height: 0.45 },
+    defaultMaterial: "cladding_charcoal_ribbed",
+    preset: { count: 6 },
+  },
+  {
+    id: "gate_pillar_lamp",
+    type: "gate_pillar_lamp",
+    title: "Gate Pillar Lamp & House Nameplate",
+    tag: "Entry Pillar Light",
+    category: "Lighting & Decor",
+    hint: "Compound gate pillar fixture combining warm 3000K top lantern and backlit nameplate",
+    defaultSize: { width: 0.48, height: 0.68, depth: 0.18 },
+    minSize: { width: 0.28, height: 0.35 },
+    defaultMaterial: "metal_bronze_anodised",
   },
 ];
 
