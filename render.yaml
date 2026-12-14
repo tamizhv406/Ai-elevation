@@ -1,34 +1,20 @@
 services:
   - type: web
-    name: ai-elevation-studio-api
+    name: ai-elevation-backend
     runtime: python
-    rootDir: backend
     plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: alembic upgrade head && python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: python start_render.py
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
-        value: "3.12.8"
-      - key: ENV
-        value: production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: ai-elevation-studio-db
-          property: connectionString
+        value: "3.11.11"
+      - key: AUTO_SEED_DEMO
+        value: "true"
+      - key: STORAGE_DIR
+        value: "/tmp/elevation-storage"
+      - key: CORS_ORIGINS
+        value: "https://web-beige-rho-79.vercel.app,http://localhost:3000"
       - key: SECRET_KEY
         generateValue: true
-      - key: RUN_INLINE_WORKER
-        value: "true"
-      - key: COOKIE_SECURE
-        value: "true"
-      - key: PUBLIC_WEB_URL
-        sync: false
-      - key: CORS_ORIGINS
-        sync: false
-
-databases:
-  - name: ai-elevation-studio-db
-    databaseName: ai_elevation_studio
-    user: ai_elevation_studio
-    plan: basic-256mb

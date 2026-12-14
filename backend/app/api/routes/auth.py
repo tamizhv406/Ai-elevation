@@ -73,13 +73,22 @@ def _aware(dt):
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-def _issue_session(db: Session, user: User, response: Response) -> AuthOut:
+def _cookie_secure(request: Request) -> bool:
+    s = get_settings()
+    if s.cookie_secure or s.env == "production":
+        return True
+    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    return request.url.scheme == "https" or proto == "https"
+
+
+def _issue_session(db: Session, user: User, response: Response, *, secure: bool | None = None) -> AuthOut:
     s = get_settings()
     access = create_access_token(user.id, user.role_name, user.token_version)
     refresh, h = new_opaque_token()
     db.add(AuthToken(user_id=user.id, purpose="refresh", token_hash=h,
                      expires_at=utcnow() + timedelta(days=s.refresh_token_days)))
-    cookie = dict(httponly=True, secure=s.cookie_secure, samesite="strict", path="/")
+    is_secure = s.cookie_secure if secure is None else secure
+    cookie = dict(httponly=True, secure=is_secure, samesite="lax", path="/")
     response.set_cookie(ACCESS_COOKIE, access, max_age=s.access_token_minutes * 60, **cookie)
     response.set_cookie(REFRESH_COOKIE, refresh, max_age=s.refresh_token_days * 86400, **{**cookie, "path": "/api/auth"})
     return AuthOut(user=user_out(user), access_token=access, refresh_token=refresh, expires_in=s.access_token_minutes * 60)
@@ -126,7 +135,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     if get_settings().require_email_verification and not user.email_verified_at:
         raise AppError(403, "email_unverified", "Please verify your email address before signing in")
     user.last_login_at = utcnow()
-    out = _issue_session(db, user, response)
+    out = _issue_session(db, user, response, secure=_cookie_secure(request))
     log_activity(db, user.id, "auth.login", "user", user.id, ip=client_ip(request))
     db.commit()
     return out
@@ -153,7 +162,7 @@ def refresh(request: Request, response: Response, body: RefreshIn | None = None,
     if not user or not user.is_active or user.deleted_at is not None:
         raise AppError(401, "token_invalid", "Session expired, please sign in again")
     t.used_at = utcnow()  # rotation
-    out = _issue_session(db, user, response)
+    out = _issue_session(db, user, response, secure=_cookie_secure(request))
     db.commit()
     return out
 
@@ -166,20 +175,22 @@ def logout(request: Request, response: Response, body: RefreshIn | None = None, 
         if t and t.used_at is None:
             t.used_at = utcnow()
             db.commit()
-    response.delete_cookie(ACCESS_COOKIE, path="/")
-    response.delete_cookie(REFRESH_COOKIE, path="/api/auth")
+    is_secure = _cookie_secure(request)
+    response.delete_cookie(ACCESS_COOKIE, path="/", httponly=True, secure=is_secure, samesite="lax")
+    response.delete_cookie(REFRESH_COOKIE, path="/api/auth", httponly=True, secure=is_secure, samesite="lax")
     return MessageOut(message="Signed out")
 
 
 @router.post("/logout-all", response_model=MessageOut)
-def logout_all(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def logout_all(request: Request, response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     user.token_version += 1
     for t in db.scalars(select(AuthToken).where(AuthToken.user_id == user.id, AuthToken.purpose == "refresh",
                                                 AuthToken.used_at.is_(None))).all():
         t.used_at = utcnow()
     db.commit()
-    response.delete_cookie(ACCESS_COOKIE, path="/")
-    response.delete_cookie(REFRESH_COOKIE, path="/api/auth")
+    is_secure = _cookie_secure(request)
+    response.delete_cookie(ACCESS_COOKIE, path="/", httponly=True, secure=is_secure, samesite="lax")
+    response.delete_cookie(REFRESH_COOKIE, path="/api/auth", httponly=True, secure=is_secure, samesite="lax")
     return MessageOut(message="Signed out of all devices")
 
 
@@ -253,7 +264,13 @@ def reset_password(body: ResetPasswordIn, request: Request, db: Session = Depend
 
 
 @router.post("/change-password", response_model=AuthOut)
-def change_password(body: ChangePasswordIn, response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def change_password(
+    body: ChangePasswordIn,
+    request: Request,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     if not verify_password(body.current_password, user.password_hash):
         raise bad_request("Current password is incorrect", code="invalid_credentials")
     problems = password_problems(body.new_password)
@@ -261,6 +278,6 @@ def change_password(body: ChangePasswordIn, response: Response, user: User = Dep
         raise bad_request("Password must contain " + ", ".join(problems), code="weak_password")
     user.password_hash = hash_password(body.new_password)
     user.token_version += 1
-    out = _issue_session(db, user, response)  # other sessions are revoked; this device gets fresh tokens
+    out = _issue_session(db, user, response, secure=_cookie_secure(request))  # other sessions are revoked; this device gets fresh tokens
     db.commit()
     return out

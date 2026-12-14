@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import os
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -49,7 +49,7 @@ def seed_reference(db: Session) -> None:
 
 
 def _user(db: Session, email: str, name: str, role: str, password: str) -> User:
-    u = db.scalar(select(User).where(User.email == email))
+    u = db.scalar(select(User).where(func.lower(User.email) == email.lower()))
     if u:
         return u
     role_id = db.scalar(select(Role.id).where(Role.name == role))
@@ -105,7 +105,10 @@ def main() -> None:
         seed_reference(db)
         print("Reference data seeded (roles, plans, materials).")
         if args.demo:
-            if get_settings().env == "production" and not os.environ.get("ALLOW_DEMO_SEED"):
+            allow_demo = os.environ.get("ALLOW_DEMO_SEED") or (
+                os.environ.get("AUTO_SEED_DEMO", "").strip().lower() in {"1", "true", "yes", "on"}
+            )
+            if get_settings().env == "production" and not allow_demo:
                 raise SystemExit("Refusing to create demo accounts in production")
             info = seed_demo(db)
             print("Demo accounts:", info)

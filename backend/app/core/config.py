@@ -1,12 +1,13 @@
 """Environment-based configuration. All secrets come from environment variables / .env."""
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -37,7 +38,19 @@ class Settings(BaseSettings):
     email_token_hours: int = 48
     require_email_verification: bool = False
     cookie_secure: bool = False
-    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: str | list[str]) -> list[str]:
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            items = json.loads(raw) if raw.startswith("[") else raw.split(",")
+        else:
+            items = list(value)
+        return [str(origin).strip().rstrip("/") for origin in items if str(origin).strip()]
 
     # Storage
     storage_dir: Path = BACKEND_DIR / "storage"

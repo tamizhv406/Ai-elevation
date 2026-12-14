@@ -47,8 +47,10 @@ def client_ip(request: Request) -> str:
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         s = get_settings()
-        ip = client_ip(request)
         path = request.url.path
+        if path == f"{s.api_prefix}/health":
+            return await call_next(request)
+        ip = client_ip(request)
         sensitive = path.startswith(f"{s.api_prefix}/auth/") and request.method == "POST" and not path.endswith("/refresh")
         ok = limiter.hit(f"g:{ip}", s.rate_limit_general_per_minute)
         if ok and sensitive:

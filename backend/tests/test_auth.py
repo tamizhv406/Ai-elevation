@@ -108,3 +108,40 @@ def test_timestamps_are_serialised_with_utc_offset(client):
     me = client.get("/api/auth/me", headers=h).json()
     for value in (fetched["created_at"], fetched["updated_at"], me["created_at"]):
         assert value.endswith("Z") or value.endswith("+00:00"), value
+
+
+def test_health_and_cookie_attributes_and_idempotent_seed(client, db):
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.json() == {"status": "ok"}
+
+    r = client.post(
+        "/api/auth/login",
+        json={"email": "designer@demo.example.com", "password": "Elevation123"},
+        headers={"X-Forwarded-Proto": "https"},
+    )
+    assert r.status_code == 200
+    set_cookies = [v for k, v in r.headers.multi_items() if k.lower() == "set-cookie"]
+    assert len(set_cookies) == 2
+    for header in set_cookies:
+        lower = header.lower()
+        assert "httponly" in lower
+        assert "samesite=lax" in lower
+        assert "secure" in lower
+        assert "domain=" not in lower
+    client.cookies.clear()
+
+    from sqlalchemy import func, select
+
+    from app.models import Material, User
+    from app.seed import seed_demo, seed_reference
+
+    seed_reference(db)
+    seed_demo(db)
+    assert db.scalar(select(func.count()).select_from(Material)) == 50
+    demo_count = db.scalar(
+        select(func.count()).select_from(User).where(
+            User.email.in_(["designer@demo.example.com", "admin@demo.example.com", "customer@demo.example.com"])
+        )
+    )
+    assert demo_count == 3
