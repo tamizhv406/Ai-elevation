@@ -1,4 +1,4 @@
-import { Redirect } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -9,6 +9,7 @@ import { colors } from "@/lib/theme";
 
 export default function Login() {
   const { user, login } = useAuth();
+  const router = useRouter();
   const [mode, setMode] = useState<"login" | "forgot">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,7 +53,8 @@ export default function Login() {
           {mode === "login" && <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" textContentType="password" onSubmitEditing={submit} />}
           <Button title={mode === "login" ? "Sign in" : "Send reset link"} onPress={submit} loading={busy} />
           <Button variant="ghost" title={mode === "login" ? "Forgot password?" : "Back to sign in"} onPress={() => { setMode(mode === "login" ? "forgot" : "login"); setError(null); setInfo(null); }} style={{ marginTop: 8 }} />
-          <Muted style={{ textAlign: "center", marginTop: 24 }}>Designers create accounts on the web app. House owners join through their designer&apos;s invitation email.</Muted>
+          <Button variant="secondary" title="New designer? Create an account" onPress={() => router.push("/register")} style={{ marginTop: 8 }} />
+          <Muted style={{ textAlign: "center", marginTop: 20 }}>House owners join through their designer&apos;s invitation email.</Muted>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

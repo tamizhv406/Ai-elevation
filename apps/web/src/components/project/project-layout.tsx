@@ -120,12 +120,12 @@ export function ProjectLayout({ children }: { children: ReactNode }) {
             )}
           </div>
         </div>
-        <nav className="scroll-thin mt-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Project sections">
+        <nav className="scroll-thin mt-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line" aria-label="Project sections">
           {tabs.map((t) => {
             const active = t.href === base ? path === base : path.startsWith(t.href);
             return (
               <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
-                className={cn("-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm", active ? "border-bronze font-medium text-charcoal" : "border-transparent text-charcoal-500 hover:text-charcoal")}>
+                className={cn("whitespace-nowrap border-b-2 px-3 py-2 text-sm leading-5", active ? "border-bronze font-medium text-charcoal" : "border-transparent text-charcoal-500 hover:text-charcoal")}>
                 {t.label}
               </Link>
             );

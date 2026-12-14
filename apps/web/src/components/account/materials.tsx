@@ -219,7 +219,7 @@ export function MaterialStudio() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <Tabs value={cat} onChange={setCat} tabs={[{ value: "all", label: "All", count: list.data?.length }, ...CATEGORIES.map((c) => ({ value: c, label: CAT_LABEL[c], count: list.data?.filter((m) => m.category === c).length }))]} />
             <div className="relative w-full max-w-xs">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-300" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-500" />
               <Input aria-label="Search materials" placeholder="Search materials" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
             </div>
           </div>

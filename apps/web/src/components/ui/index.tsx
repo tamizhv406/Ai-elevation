@@ -75,12 +75,12 @@ export function Field({ label, error, hint, children, htmlFor, required }: { lab
         {required && <span className="text-bronze"> *</span>}
       </label>
       {children}
-      {error ? <p className="text-xs text-danger" role="alert">{error}</p> : hint ? <p className="text-xs text-charcoal-300">{hint}</p> : null}
+      {error ? <p className="text-xs text-danger" role="alert">{error}</p> : hint ? <p className="text-xs text-charcoal-500">{hint}</p> : null}
     </div>
   );
 }
 
-const inputCls = "w-full rounded-lg border border-line bg-white px-3 text-sm text-charcoal placeholder:text-charcoal-300 focus:border-bronze focus:outline-none focus:ring-2 focus:ring-bronze/20 disabled:bg-mist";
+const inputCls = "w-full rounded-lg border border-line bg-white px-3 text-sm text-charcoal placeholder:text-charcoal-500 focus:border-bronze focus:outline-none focus:ring-2 focus:ring-bronze/20 disabled:bg-mist";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(function Input({ className, invalid, ...rest }, ref) {
   return <input ref={ref} aria-invalid={invalid || undefined} className={cn(inputCls, "h-10", invalid && "border-danger", className)} {...rest} />;
@@ -176,7 +176,7 @@ export function ElevationStatusBadge({ status }: { status: ElevationStatus }) {
 
 // ------------------------------------------------------------------ Feedback states
 export function Spinner({ className, label = "Loading" }: { className?: string; label?: string }) {
-  return <Loader2 className={cn("size-5 animate-spin text-charcoal-300", className)} aria-label={label} role="status" />;
+  return <Loader2 className={cn("size-5 animate-spin text-charcoal-500", className)} aria-label={label} role="status" />;
 }
 
 export function Skeleton({ className }: { className?: string }) {
@@ -201,7 +201,7 @@ export function PageSkeleton() {
 export function EmptyState({ icon, title, description, action }: { icon?: ReactNode; title: string; description?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-[var(--radius-card)] border border-dashed border-line bg-white/60 px-6 py-12 text-center">
-      {icon && <div className="mb-3 text-charcoal-300">{icon}</div>}
+      {icon && <div className="mb-3 text-charcoal-500">{icon}</div>}
       <p className="font-medium text-charcoal">{title}</p>
       {description && <p className="mt-1 max-w-md text-sm text-charcoal-500">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
@@ -260,15 +260,15 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-charcoal/40 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} className={cn("flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-[var(--shadow-pop)] sm:rounded-2xl", w)}>
-        <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-6 py-4">
           <div>
             <h2 id={id} className="text-base font-semibold text-charcoal">{title}</h2>
             {description && <p className="mt-0.5 text-[13px] text-charcoal-500">{description}</p>}
           </div>
           <IconButton label="Close" onClick={onClose}><X className="size-4" /></IconButton>
         </div>
-        <div className="scroll-thin overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
+        <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        {footer && <div className="flex shrink-0 justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
       </div>
     </div>
   );
@@ -290,10 +290,10 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, message, confir
 // ------------------------------------------------------------------ Tabs & pagination
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { value: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div role="tablist" className="scroll-thin flex gap-1 overflow-x-auto border-b border-line">
+    <div role="tablist" className="scroll-thin flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
       {tabs.map((t) => (
         <button key={t.value} role="tab" aria-selected={value === t.value} onClick={() => onChange(t.value)}
-          className={cn("relative -mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors", value === t.value ? "border-bronze font-medium text-charcoal" : "border-transparent text-charcoal-500 hover:text-charcoal")}>
+          className={cn("relative whitespace-nowrap border-b-2 px-3 py-2 text-sm leading-5 transition-colors", value === t.value ? "border-bronze font-medium text-charcoal" : "border-transparent text-charcoal-500 hover:text-charcoal")}>
           {t.label}
           {t.count !== undefined && <span className="ml-1.5 rounded-full bg-mist px-1.5 text-[11px] text-charcoal-500">{t.count}</span>}
         </button>
@@ -323,7 +323,7 @@ export function StatCard({ label, value, hint, icon }: { label: string; value: R
       <div>
         <p className="text-[13px] text-charcoal-500">{label}</p>
         <p className="mt-1.5 font-display text-3xl text-charcoal">{value}</p>
-        {hint && <p className="mt-1 text-xs text-charcoal-300">{hint}</p>}
+        {hint && <p className="mt-1 text-xs text-charcoal-500">{hint}</p>}
       </div>
       {icon && <div className="rounded-lg bg-beige-100 p-2 text-bronze">{icon}</div>}
     </Card>
@@ -385,7 +385,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <p className="flex-1 text-charcoal-700">{t.message}</p>
             {t.action && (
               <>
-                <span aria-hidden className="text-charcoal-300">·</span>
+                <span aria-hidden className="text-charcoal-500">·</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -403,7 +403,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 </button>
               </>
             )}
-            <button aria-label="Dismiss" className="text-charcoal-300 hover:text-charcoal" onClick={() => setItems((x) => x.filter((i) => i.id !== t.id))}><X className="size-4" /></button>
+            <button aria-label="Dismiss" className="text-charcoal-500 hover:text-charcoal" onClick={() => setItems((x) => x.filter((i) => i.id !== t.id))}><X className="size-4" /></button>
           </div>
         ))}
       </div>
@@ -442,7 +442,7 @@ export function Dropzone({ accept, onFiles, disabled, hint, multiple = true }: {
       className={cn("flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors",
         over ? "border-bronze bg-beige-100/60" : "border-line bg-warm hover:border-charcoal-300", disabled && "cursor-not-allowed opacity-60")}
     >
-      <UploadCloud className="mb-2 size-7 text-charcoal-300" />
+      <UploadCloud className="mb-2 size-7 text-charcoal-500" />
       <p className="text-sm font-medium text-charcoal">Drag files here or <span className="text-bronze underline-offset-2 hover:underline">browse</span></p>
       {hint && <p className="mt-1 text-xs text-charcoal-500">{hint}</p>}
       <input ref={input} type="file" accept={accept} multiple={multiple} className="hidden" onChange={(e) => { onFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />

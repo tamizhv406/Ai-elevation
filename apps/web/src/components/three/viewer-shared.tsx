@@ -73,7 +73,11 @@ export function Dimension({ from, to, label, offset }: { from: THREE.Vector3Tupl
   );
 }
 
-interface BoundaryProps { children: ReactNode; onRetry?: () => void }
+interface BoundaryProps {
+  children: ReactNode;
+  onRetry?: () => void;
+  fallback?: (error: Error, retry: () => void) => ReactNode;
+}
 interface BoundaryState { error: Error | null }
 
 export class CanvasErrorBoundary extends Component<BoundaryProps, BoundaryState> {
@@ -85,15 +89,16 @@ export class CanvasErrorBoundary extends Component<BoundaryProps, BoundaryState>
 
   render() {
     if (this.state.error) {
+      const retry = () => {
+        this.setState({ error: null });
+        this.props.onRetry?.();
+      };
+      if (this.props.fallback) {
+        return this.props.fallback(this.state.error, retry);
+      }
       return (
         <div className="flex h-full w-full items-center justify-center p-4">
-          <ErrorState
-            error={this.state.error}
-            onRetry={() => {
-              this.setState({ error: null });
-              this.props.onRetry?.();
-            }}
-          />
+          <ErrorState error={this.state.error} onRetry={retry} />
         </div>
       );
     }

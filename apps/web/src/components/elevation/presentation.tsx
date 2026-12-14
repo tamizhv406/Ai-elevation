@@ -231,7 +231,7 @@ export function CustomerPresentation() {
               </div>
             </Card>
           </div>
-          <p className="mt-6 text-xs text-charcoal-300">Concept designs for discussion. They are not architect-approved construction documents. Use the arrow keys to move between options.</p>
+          <p className="mt-6 text-xs text-charcoal-500">Concept designs for discussion. They are not architect-approved construction documents. Use the arrow keys to move between options.</p>
         </>
       )}
 

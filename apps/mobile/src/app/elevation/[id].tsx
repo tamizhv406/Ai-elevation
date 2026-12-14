@@ -1,36 +1,120 @@
-import { ZONE_LABEL, ZONES, formatDateTime, slugStyle, timeAgo, type Comment, type Material } from "@aes/shared";
+import {
+  ZONE_LABEL,
+  ZONES,
+  advisorScoreTone,
+  formatDateTime,
+  slugStyle,
+  sortAdvisorRecommendations,
+  timeAgo,
+  type ClimateZone,
+  type Comment,
+  type CopilotBudgetTier,
+  type CopilotFacadeScope,
+  type CopilotResponse,
+  type FacadeAdvisorResponse,
+  type FacingDirection,
+  type Material,
+  type PhotorealEnvironmentPreset,
+  type PhotorealLightingMood,
+  type PhotorealRenderOut,
+} from "@aes/shared";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Image, KeyboardAvoidingView, Platform, ScrollView, Switch, Text, TextInput, View } from "react-native";
-import { ModelViewer } from "@/components/model-viewer";
-import { Badge, Button, Card, Chip, ElevationStatusBadge, ErrorView, H, Loading, Muted, Notice, s } from "@/components/ui";
+import { ModelViewer, type ModelViewerHandle } from "@/components/model-viewer";
+import { Badge, Button, Card, Chip, ElevationStatusBadge, ErrorView, Field, H, Loading, Muted, Notice, s } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useFocusData } from "@/lib/hooks";
-import { useAuthHeaders } from "@/lib/media";
+import { fetchImageDataUrl, useAuthHeaders } from "@/lib/media";
 import { colors } from "@/lib/theme";
 
 let materialCache: Material[] | null = null;
+
+const QUICK_CHIPS: { label: string; prompt: string }[] = [
+  { label: "Kerala Tropical", prompt: "Kerala tropical front elevation with teak wood louvers, warm dusk lights and glass railing" },
+  { label: "Luxury Dusk Glow", prompt: "Contemporary luxury facade with travertine stone, bronze accents, wall sconce lights and warm dusk glow" },
+  { label: "Minimalist White & Wood", prompt: "Minimalist white stucco with wood accent, cantilevered cornice and glass railing" },
+  { label: "Jaali & Sandstone", prompt: "Indian contemporary facade with terracotta jaali screen, beige sandstone portal and sloped chajja hoods" },
+];
+
+const FACING_OPTIONS: { short: string; value: FacingDirection }[] = [
+  { short: "N", value: "North" },
+  { short: "NE", value: "North-East" },
+  { short: "E", value: "East" },
+  { short: "SE", value: "South-East" },
+  { short: "S", value: "South" },
+  { short: "SW", value: "South-West" },
+  { short: "W", value: "West" },
+  { short: "NW", value: "North-West" },
+];
+
+const CLIMATE_OPTIONS: { value: ClimateZone; label: string }[] = [
+  { value: "hot_humid", label: "Hot & Humid" },
+  { value: "hot_dry", label: "Hot & Dry" },
+  { value: "composite", label: "Composite" },
+  { value: "moderate", label: "Moderate" },
+];
+
+const MOOD_OPTIONS: { value: PhotorealLightingMood; label: string }[] = [
+  { value: "daylight", label: "Daylight" },
+  { value: "golden_hour", label: "Golden Hour" },
+  { value: "dusk", label: "Dusk" },
+];
+
+const ENV_OPTIONS: { value: PhotorealEnvironmentPreset; label: string }[] = [
+  { value: "indian_residential", label: "Indian Residential" },
+  { value: "tropical_garden", label: "Tropical Garden" },
+  { value: "urban_modern", label: "Urban Modern" },
+  { value: "minimal_courtyard", label: "Minimal Courtyard" },
+];
 
 export default function ElevationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const isCustomer = user?.role === "customer";
   const headers = useAuthHeaders();
-  const [tab, setTab] = useState<"materials" | "versions" | "feedback">("materials");
+  const viewerRef = useRef<ModelViewerHandle>(null);
+
+  const [tab, setTab] = useState<"materials" | "studio" | "versions" | "feedback">("materials");
   const [night, setNight] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   const [comments, setComments] = useState<Comment[]>([]);
+
+  // AI Copilot state
+  const [copilotPrompt, setCopilotPrompt] = useState("");
+  const [copilotScope, setCopilotScope] = useState<CopilotFacadeScope>("front");
+  const [copilotBudget, setCopilotBudget] = useState<CopilotBudgetTier>("standard");
+  const [copilotProposal, setCopilotProposal] = useState<CopilotResponse | null>(null);
+  const [comparingBefore, setComparingBefore] = useState(false);
+
+  // Climate Advisor state
+  const [facing, setFacing] = useState<FacingDirection>("North");
+  const [climate, setClimate] = useState<ClimateZone>("composite");
+  const [advisorReport, setAdvisorReport] = useState<FacadeAdvisorResponse | null>(null);
+
+  // Photoreal Studio state
+  const [renderMood, setRenderMood] = useState<PhotorealLightingMood>("daylight");
+  const [renderEnv, setRenderEnv] = useState<PhotorealEnvironmentPreset>("indian_residential");
+  const [controlStrength, setControlStrength] = useState(0.82);
+  const [renderNotes, setRenderNotes] = useState("");
+  const [renders, setRenders] = useState<PhotorealRenderOut[]>([]);
+  const [activeRender, setActiveRender] = useState<PhotorealRenderOut | null>(null);
+
   const data = useFocusData(async () => {
-    const [detail, materials, homeScene] = await Promise.all([
+    const [detail, materials, homeScene, photorealList] = await Promise.all([
       api.elevations.get(id),
       materialCache ? Promise.resolve(materialCache) : api.materials.list(),
       api.elevations.homeScene(id).catch(() => null),
+      api.elevations.photorealRenders(id).catch(() => [] as PhotorealRenderOut[]),
     ]);
     materialCache = materials;
+    setRenders(photorealList);
+    if (photorealList.length > 0) setActiveRender((cur) => cur ?? photorealList[0]);
     return { detail, materials, homeScene };
   }, [id]);
+
   const projectId = data.data?.detail.project.id;
   const loadComments = () => projectId ? api.comments.list(projectId, id).then(setComments).catch(() => {}) : Promise.resolve();
   useEffect(() => { void loadComments(); }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -40,7 +124,8 @@ export default function ElevationScreen() {
   const { detail, materials, homeScene } = data.data;
   const e = detail.elevation;
   const v = e.current_version!;
-  const design = homeScene?.elevation_design ?? v.design;
+  const savedDesign = homeScene?.elevation_design ?? v.design;
+  const activeDesign = copilotProposal && !comparingBefore ? copilotProposal.proposed_design : savedDesign;
 
   async function act(key: string, fn: () => Promise<unknown>, done?: string) {
     setBusy(key);
@@ -59,15 +144,109 @@ export default function ElevationScreen() {
     setComment("");
   }
 
+  async function runCopilot(overridePrompt?: string) {
+    const promptText = (overridePrompt ?? copilotPrompt).trim();
+    if (promptText.length < 3) {
+      Alert.alert("Enter a prompt", "Describe the facade changes you want (at least 3 characters).");
+      return;
+    }
+    setBusy("copilot");
+    try {
+      const res = await api.elevations.copilot(e.id, {
+        prompt: promptText,
+        current_design: activeDesign,
+        facade_scope: copilotScope,
+        budget_tier: copilotBudget,
+      });
+      setCopilotProposal(res);
+      setComparingBefore(false);
+      if (res.lighting_mood === "dusk") setNight(true);
+      else if (res.lighting_mood === "daylight") setNight(false);
+    } catch (err) {
+      Alert.alert("AI Copilot failed", errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function keepCopilotProposal() {
+    if (!copilotProposal) return;
+    setBusy("keep");
+    try {
+      await api.elevations.saveVersion(e.id, copilotProposal.proposed_design, copilotProposal.summary);
+      setCopilotProposal(null);
+      setComparingBefore(false);
+      await data.reload();
+      Alert.alert("Saved", "AI Copilot design saved as a new version.");
+    } catch (err) {
+      Alert.alert("Could not save version", errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function runAdvisor() {
+    setBusy("advisor");
+    try {
+      const report = await api.elevations.advisor(e.id, {
+        current_design: activeDesign,
+        facing_direction: facing,
+        climate_zone: climate,
+      });
+      setAdvisorReport(report);
+    } catch (err) {
+      Alert.alert("Climate Advisor failed", errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function runPhotoreal() {
+    setBusy("photoreal");
+    try {
+      let snapshotDataUrl = await viewerRef.current?.captureSnapshot();
+      if (!snapshotDataUrl && v.has_snapshot) {
+        snapshotDataUrl = await fetchImageDataUrl(api.elevations.snapshotUrl(v.id), "image/png");
+      }
+      if (!snapshotDataUrl) {
+        Alert.alert("Snapshot unavailable", "Wait for the 3D view to finish loading and try again.");
+        return;
+      }
+      const rendered = await api.elevations.photorealRender(e.id, {
+        snapshot_data_url: snapshotDataUrl,
+        lighting_mood: renderMood,
+        environment_preset: renderEnv,
+        control_strength: controlStrength,
+        custom_notes: renderNotes.trim() || null,
+      });
+      setActiveRender(rendered);
+      setRenders((prev) => [rendered, ...prev.filter((x) => x.id !== rendered.id)]);
+      Alert.alert("Photoreal render ready", "Structure-locked photorealistic view generated.");
+    } catch (err) {
+      Alert.alert("Photoreal render failed", errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const sortedRecs = sortAdvisorRecommendations(advisorReport?.recommendations ?? []);
+
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
       <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: e.name }} />
-        <ModelViewer geometry={detail.structure.geometry} design={design} materials={materials} homeScene={homeScene} night={night} />
+        <ModelViewer
+          ref={viewerRef}
+          geometry={detail.structure.geometry}
+          design={activeDesign}
+          materials={materials}
+          homeScene={copilotProposal ? null : homeScene}
+          night={night}
+        />
         <View style={[s.row, { justifyContent: "space-between", marginVertical: 12 }]}>
           <View style={{ flex: 1 }}>
             <View style={[s.row, { gap: 8 }]}><Text style={{ fontSize: 19, fontWeight: "600", color: colors.charcoal, flexShrink: 1 }}>{e.name}</Text><ElevationStatusBadge status={e.status} /></View>
-            <Muted>{slugStyle(e.style)} · version {v.version_number} · {design.budget}</Muted>
+            <Muted>{slugStyle(e.style)} · version {v.version_number} · {activeDesign.budget}</Muted>
           </View>
           <View style={{ alignItems: "center" }}><Switch value={night} onValueChange={setNight} accessibilityLabel="Night view" trackColor={{ true: colors.bronze }} /><Muted style={{ fontSize: 11 }}>Night</Muted></View>
         </View>
@@ -92,25 +271,206 @@ export default function ElevationScreen() {
         {e.status === "approved" && <Notice>This design was approved{isCustomer ? "" : " by the customer"}. Concept approval is not a construction approval.</Notice>}
         {!isCustomer && e.structure_outdated && <Notice tone="warning">A newer structure version was confirmed. Move this design to it from the web workspace.</Notice>}
 
-        <View style={{ flexDirection: "row", marginBottom: 4 }}>
-          <Chip label="Materials" selected={tab === "materials"} onPress={() => setTab("materials")} />
-          <Chip label={`Versions (${detail.versions.length})`} selected={tab === "versions"} onPress={() => setTab("versions")} />
-          <Chip label={`Feedback${comments.length ? ` (${comments.length})` : ""}`} selected={tab === "feedback"} onPress={() => setTab("feedback")} />
-        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+          <View style={{ flexDirection: "row" }}>
+            <Chip label="Materials" selected={tab === "materials"} onPress={() => setTab("materials")} />
+            {!isCustomer && <Chip label="AI Studio" selected={tab === "studio"} onPress={() => setTab("studio")} />}
+            <Chip label={`Versions (${detail.versions.length})`} selected={tab === "versions"} onPress={() => setTab("versions")} />
+            <Chip label={`Feedback${comments.length ? ` (${comments.length})` : ""}`} selected={tab === "feedback"} onPress={() => setTab("feedback")} />
+          </View>
+        </ScrollView>
 
         {tab === "materials" && (
           <Card>
-            {design.rationale ? <Muted style={{ marginBottom: 10 }}>{design.rationale}</Muted> : null}
+            {activeDesign.rationale ? <Muted style={{ marginBottom: 10 }}>{activeDesign.rationale}</Muted> : null}
             {ZONES.map((z) => {
-              const m = materials.find((x) => x.code === design.zones[z]);
+              const m = materials.find((x) => x.code === activeDesign.zones[z]);
               return (
                 <View key={z} style={[s.row, { justifyContent: "space-between", paddingVertical: 7, borderTopWidth: 1, borderTopColor: colors.line }]}>
                   <Muted>{ZONE_LABEL[z]}</Muted>
-                  <View style={[s.row, { gap: 8, flexShrink: 1 }]}><Text style={{ color: colors.charcoal, fontSize: 13, flexShrink: 1 }} numberOfLines={1}>{m?.name ?? design.zones[z]}</Text><View style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: design.palette?.[z] ?? m?.color_hex ?? "#ccc", borderWidth: 1, borderColor: colors.line }} /></View>
+                  <View style={[s.row, { gap: 8, flexShrink: 1 }]}><Text style={{ color: colors.charcoal, fontSize: 13, flexShrink: 1 }} numberOfLines={1}>{m?.name ?? activeDesign.zones[z]}</Text><View style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: activeDesign.palette?.[z] ?? m?.color_hex ?? "#ccc", borderWidth: 1, borderColor: colors.line }} /></View>
                 </View>
               );
             })}
           </Card>
+        )}
+
+        {tab === "studio" && !isCustomer && (
+          <>
+            <Card>
+              <H>AI Design Copilot</H>
+              <Muted style={{ marginTop: 4, marginBottom: 10 }}>Describe facade updates in plain language and preview them directly in 3D.</Muted>
+              <Field
+                label="Elevation idea"
+                value={copilotPrompt}
+                onChangeText={setCopilotPrompt}
+                placeholder="e.g. Kerala tropical with teak louvers, warm dusk lights and glass railing"
+                multiline
+              />
+              <Text style={s.label}>Facade scope</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 6 }}>
+                <Chip label="Front" selected={copilotScope === "front"} onPress={() => setCopilotScope("front")} />
+                <Chip label="All facades" selected={copilotScope === "all"} onPress={() => setCopilotScope("all")} />
+              </View>
+              <Text style={s.label}>Budget tier</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 6 }}>
+                {(["budget", "standard", "premium", "luxury"] as CopilotBudgetTier[]).map((tier) => (
+                  <Chip key={tier} label={slugStyle(tier)} selected={copilotBudget === tier} onPress={() => setCopilotBudget(tier)} />
+                ))}
+              </View>
+              <Text style={s.label}>Quick ideas</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 10 }}>
+                {QUICK_CHIPS.map((c) => (
+                  <Chip
+                    key={c.label}
+                    label={c.label}
+                    onPress={() => {
+                      setCopilotPrompt(c.prompt);
+                      void runCopilot(c.prompt);
+                    }}
+                  />
+                ))}
+              </View>
+              <Button title="Generate proposal" variant="accent" loading={busy === "copilot"} onPress={() => runCopilot()} />
+
+              {copilotProposal && (
+                <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line }}>
+                  <View style={[s.row, { justifyContent: "space-between", marginBottom: 6 }]}>
+                    <Badge label={copilotProposal.engine === "llm_assisted_v1" ? "AI Architect · LLM" : "AI Architect"} tone="bronze" />
+                    {comparingBefore && <Badge label="Showing Before" tone="warning" />}
+                  </View>
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: colors.charcoal, marginBottom: 6 }}>{copilotProposal.summary}</Text>
+                  {copilotProposal.changes.map((ch, idx) => (
+                    <Muted key={`${ch.category}-${idx}`} style={{ fontSize: 12 }}>• {ch.description}</Muted>
+                  ))}
+                  {copilotProposal.warnings.length > 0 && (
+                    <Notice tone="warning">{copilotProposal.warnings.join(" · ")}</Notice>
+                  )}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                    <Button
+                      small
+                      variant="secondary"
+                      title={comparingBefore ? "Show Proposed" : "Compare Before"}
+                      onPress={() => setComparingBefore((b) => !b)}
+                    />
+                    <Button small variant="ghost" title="Discard" onPress={() => { setCopilotProposal(null); setComparingBefore(false); }} />
+                    <Button small variant="accent" title="Keep Changes" loading={busy === "keep"} onPress={keepCopilotProposal} />
+                  </View>
+                </View>
+              )}
+            </Card>
+
+            <Card>
+              <H>Indian Climate Advisor</H>
+              <Muted style={{ marginTop: 4, marginBottom: 10 }}>Audit sun-shading, orientation, and visual balance for this design.</Muted>
+              <Text style={s.label}>Facing direction</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 6 }}>
+                {FACING_OPTIONS.map((opt) => (
+                  <Chip key={opt.value} label={opt.short} selected={facing === opt.value} onPress={() => setFacing(opt.value)} />
+                ))}
+              </View>
+              <Text style={s.label}>Climate zone</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 10 }}>
+                {CLIMATE_OPTIONS.map((opt) => (
+                  <Chip key={opt.value} label={opt.label} selected={climate === opt.value} onPress={() => setClimate(opt.value)} />
+                ))}
+              </View>
+              <Button title="Run climate audit" variant="secondary" loading={busy === "advisor"} onPress={runAdvisor} />
+
+              {advisorReport && (
+                <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line }}>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                    <Badge label={`Sun shading: ${advisorReport.sun_shading_score}/100`} tone={advisorScoreTone(advisorReport.sun_shading_score)} />
+                    <Badge label={`Balance: ${advisorReport.visual_balance_score}/100`} tone={advisorScoreTone(advisorReport.visual_balance_score)} />
+                    <Badge label={advisorReport.finish_tier} tone="bronze" />
+                  </View>
+                  <Muted style={{ marginBottom: 10 }}>{advisorReport.summary}</Muted>
+                  {sortedRecs.map((rec) => (
+                    <View key={rec.id} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line }}>
+                      <View style={[s.row, { justifyContent: "space-between", marginBottom: 4 }]}>
+                        <Text style={{ fontWeight: "600", color: colors.charcoal, flex: 1 }}>{rec.title}</Text>
+                        <Badge label={rec.severity} tone={rec.severity === "warning" ? "warning" : rec.severity === "tip" ? "bronze" : "info"} />
+                      </View>
+                      <Muted style={{ marginBottom: rec.quick_fix_prompt ? 8 : 0 }}>{rec.reason}</Muted>
+                      {rec.quick_fix_prompt && (
+                        <Button
+                          small
+                          variant="secondary"
+                          title="Apply fix with Copilot"
+                          loading={busy === "copilot"}
+                          onPress={() => {
+                            setCopilotPrompt(rec.quick_fix_prompt!);
+                            void runCopilot(rec.quick_fix_prompt!);
+                          }}
+                        />
+                      )}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </Card>
+
+            <Card>
+              <H>Photoreal Render Studio</H>
+              <Muted style={{ marginTop: 4, marginBottom: 10 }}>Generate a structure-locked photorealistic render from your current 3D angle.</Muted>
+              <Text style={s.label}>Lighting mood</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 6 }}>
+                {MOOD_OPTIONS.map((m) => (
+                  <Chip key={m.value} label={m.label} selected={renderMood === m.value} onPress={() => setRenderMood(m.value)} />
+                ))}
+              </View>
+              <Text style={s.label}>Environment backdrop</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 6 }}>
+                {ENV_OPTIONS.map((env) => (
+                  <Chip key={env.value} label={env.label} selected={renderEnv === env.value} onPress={() => setRenderEnv(env.value)} />
+                ))}
+              </View>
+              <Text style={s.label}>Structure lock strength</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 6 }}>
+                {[0.72, 0.82, 0.92].map((val) => (
+                  <Chip key={val} label={`${Math.round(val * 100)}%`} selected={Math.abs(controlStrength - val) < 0.01} onPress={() => setControlStrength(val)} />
+                ))}
+              </View>
+              <Field
+                label="Optional styling notes"
+                value={renderNotes}
+                onChangeText={setRenderNotes}
+                placeholder="e.g. soft morning shadows, tropical palms"
+              />
+              <Button title="Render Photoreal View" variant="accent" loading={busy === "photoreal"} onPress={runPhotoreal} />
+
+              {activeRender && headers && (
+                <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line }}>
+                  <Muted style={{ marginBottom: 6 }}>
+                    {slugStyle(activeRender.lighting_mood)} · {slugStyle(activeRender.environment_preset)} · {Math.round(activeRender.control_strength * 100)}% lock
+                  </Muted>
+                  <Image
+                    source={{ uri: activeRender.photoreal_url, headers }}
+                    style={{ width: "100%", aspectRatio: 16 / 10, borderRadius: 12, backgroundColor: colors.mist }}
+                    resizeMode="contain"
+                    accessibilityLabel="Photorealistic elevation render"
+                  />
+                  <Muted style={{ fontSize: 11, marginTop: 4 }}>{activeRender.structure_lock_note}</Muted>
+                </View>
+              )}
+
+              {renders.length > 1 && (
+                <View style={{ marginTop: 10 }}>
+                  <Text style={s.label}>Render history ({renders.length})</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                    {renders.map((r, idx) => (
+                      <Chip
+                        key={r.id}
+                        label={`#${renders.length - idx} ${slugStyle(r.lighting_mood)}`}
+                        selected={activeRender?.id === r.id}
+                        onPress={() => setActiveRender(r)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              )}
+            </Card>
+          </>
         )}
 
         {tab === "versions" && detail.versions.map((ver) => (

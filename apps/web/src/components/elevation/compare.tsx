@@ -11,7 +11,7 @@ import { LazyViewer } from "@/components/three/viewer-lazy";
 import { Badge, Button, Card, ElevationStatusBadge, EmptyState, ErrorState, PageSkeleton, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
-import { cn, errorMessage } from "@/lib/utils";
+import { cn, downloadUrl, errorMessage } from "@/lib/utils";
 
 export function CompareView() {
   const { project } = useProject();
@@ -23,6 +23,7 @@ export function CompareView() {
   const toast = useToast();
   const [view, setView] = useState<ViewPreset>("perspective");
   const [sync, setSync] = useState(true);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const viewers = useRef<(ViewerHandle | null)[]>([]);
   const list = els.data ?? [];
   const details = useDetails(list);
@@ -34,6 +35,20 @@ export function CompareView() {
       await els.reload();
     } catch (err) {
       toast.error(errorMessage(err));
+    }
+  }
+
+  async function exportComparisonPdf() {
+    setExportingPdf(true);
+    try {
+      await downloadUrl(
+        api.projects.exportPdfUrl(project.id, list.map((x) => x.id)),
+        `${project.name.replace(/[^\w-]+/g, "_")}_comparison.pdf`,
+      );
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setExportingPdf(false);
     }
   }
 
@@ -51,10 +66,16 @@ export function CompareView() {
             </Button>
           ))}
           <Button size="sm" variant="ghost" icon={sync ? <Link2 className="size-4" /> : <Link2Off className="size-4" />} onClick={() => setSync(!sync)}>{sync ? "Views linked" : "Views independent"}</Button>
-          <a href={api.projects.exportPdfUrl(project.id, list.map((x) => x.id))} target="_blank" rel="noreferrer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-btn)] border border-line bg-white px-2.5 text-xs font-medium text-charcoal hover:bg-mist">
-            <Download className="size-3.5" />Export comparison PDF
-          </a>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={exportingPdf}
+            icon={<Download className="size-3.5" />}
+            className="rounded-[var(--radius-btn)] px-2.5 text-xs"
+            onClick={() => void exportComparisonPdf()}
+          >
+            Export comparison PDF
+          </Button>
         </div>
       </div>
       <div className={cn("grid gap-4", list.length === 2 ? "lg:grid-cols-2" : list.length >= 5 || list.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2 2xl:grid-cols-4")}>
@@ -121,7 +142,7 @@ export function CompareView() {
           );
         })}
       </div>
-      <p className="text-xs text-charcoal-300">Bold values differ between the compared designs.</p>
+      <p className="text-xs text-charcoal-500">Bold values differ between the compared designs.</p>
     </div>
   );
 }

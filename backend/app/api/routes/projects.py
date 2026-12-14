@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.api.serializers import project_out
+from app.api.serializers import project_out, projects_out
 from app.core.deps import get_current_user, load_project, require_designer, visible_project_ids_query
 from app.core.errors import bad_request
 from app.core.ratelimit import client_ip
@@ -25,6 +25,18 @@ def _check_customer(db: Session, customer_id: str | None, designer_id: str) -> N
     c = db.get(Customer, customer_id)
     if not c or c.deleted_at is not None or c.designer_id != designer_id:
         raise bad_request("Customer not found", code="invalid_customer")
+
+
+def _validate_plot_bounds(
+    plot_width: float | None,
+    plot_depth: float | None,
+    building_width: float | None,
+    building_depth: float | None,
+) -> None:
+    if plot_width and building_width and building_width > plot_width:
+        raise bad_request("Building width cannot exceed plot width", code="invalid_dimensions")
+    if plot_depth and building_depth and building_depth > plot_depth:
+        raise bad_request("Building depth cannot exceed plot depth", code="invalid_dimensions")
 
 
 @router.get("", response_model=Page[ProjectOut])
@@ -48,7 +60,7 @@ def list_projects(q: str | None = Query(None, max_length=100), status: str | Non
     col = SORTS[sort.lstrip("-")]
     query = query.order_by(col.desc() if sort.startswith("-") else col.asc())
     items = db.scalars(query.offset((page - 1) * page_size).limit(page_size)).unique().all()
-    return Page(items=[project_out(db, p, user) for p in items], total=total, page=page, page_size=page_size)
+    return Page(items=projects_out(db, items, user), total=total, page=page, page_size=page_size)
 
 
 @router.post("", response_model=ProjectOut, status_code=201)
@@ -57,10 +69,7 @@ def create_project(body: ProjectIn, request: Request, user: User = Depends(requi
 
     check_project_quota(db, user)
     _check_customer(db, body.customer_id, user.id)
-    if body.plot_width and body.building_width and body.building_width > body.plot_width:
-        raise bad_request("Building width cannot exceed plot width", code="invalid_dimensions")
-    if body.plot_depth and body.building_depth and body.building_depth > body.plot_depth:
-        raise bad_request("Building depth cannot exceed plot depth", code="invalid_dimensions")
+    _validate_plot_bounds(body.plot_width, body.plot_depth, body.building_width, body.building_depth)
     p = Project(designer_id=user.id, **body.model_dump())
     db.add(p)
     db.flush()
@@ -78,6 +87,12 @@ def get_project(project_id: str, user: User = Depends(get_current_user), db: Ses
 def update_project(project_id: str, body: ProjectPatch, user: User = Depends(require_designer), db: Session = Depends(get_db)):
     p = load_project(db, project_id, user, edit=True)
     data = body.model_dump(exclude_unset=True)
+    _validate_plot_bounds(
+        data["plot_width"] if "plot_width" in data else p.plot_width,
+        data["plot_depth"] if "plot_depth" in data else p.plot_depth,
+        data["building_width"] if "building_width" in data else p.building_width,
+        data["building_depth"] if "building_depth" in data else p.building_depth,
+    )
     if "customer_id" in data:
         _check_customer(db, data["customer_id"], p.designer_id)
         if data["customer_id"] != p.customer_id:
@@ -168,7 +183,7 @@ def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_
     return {
         "stats": {"total_projects": total, "active_projects": total - completed - archived, "completed_projects": completed,
                   "total_customers": customers, "generated_elevations": db.scalar(eq) or 0, "awaiting_decision": awaiting},
-        "recent_projects": [project_out(db, p, user) for p in recent],
+        "recent_projects": projects_out(db, recent, user),
         "recent_activity": [{"id": a.id, "action": a.action, "entity_type": a.entity_type, "project_id": a.project_id,
                              "details": a.details, "actor_name": a.actor.full_name if a.actor else "System",
                              "created_at": a.created_at} for a in activity],

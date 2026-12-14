@@ -71,6 +71,14 @@ export function CopilotBar({
 }) {
   const [recentOpen, setRecentOpen] = useState(false);
   const recentRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(96, Math.max(40, el.scrollHeight))}px`;
+  }, [prompt]);
 
   useEffect(() => {
     if (!recentOpen) return;
@@ -91,11 +99,12 @@ export function CopilotBar({
       className="space-y-1.5 rounded-[var(--radius-card)] border border-bronze/25 bg-white p-2.5 shadow-[var(--shadow-card)]"
     >
       {/* Top prompt row */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <div className="relative flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-line bg-warm px-2.5 py-1 focus-within:border-bronze focus-within:ring-2 focus-within:ring-bronze/20">
-          <Sparkles className="size-4 shrink-0 text-bronze" aria-hidden="true" />
+      <div className="flex flex-wrap items-end gap-1.5">
+        <div className="relative flex min-w-[220px] flex-1 items-start gap-2 rounded-xl border border-line bg-warm px-2.5 py-1.5 focus-within:border-bronze focus-within:ring-2 focus-within:ring-bronze/20">
+          <Sparkles className="mt-1 size-4 shrink-0 text-bronze" aria-hidden="true" />
           <textarea
-            rows={1}
+            ref={textareaRef}
+            rows={2}
             aria-label="AI Design Copilot prompt"
             placeholder="Describe your elevation idea (e.g. Kerala tropical with teak louvers, warm dusk lights & glass railing)..."
             value={prompt}
@@ -106,7 +115,7 @@ export function CopilotBar({
                 if (canSubmit) onGenerate();
               }
             }}
-            className="max-h-24 min-h-[26px] w-full resize-none bg-transparent py-0.5 text-xs text-charcoal placeholder:text-charcoal-400 focus:outline-none sm:text-[13px]"
+            className="max-h-24 min-h-[40px] w-full resize-none bg-transparent py-0.5 text-xs leading-snug text-charcoal placeholder:text-charcoal-400 focus:outline-none sm:text-[13px]"
           />
           {recentPrompts.length > 0 && (
             <div ref={recentRef} className="relative shrink-0">
@@ -190,8 +199,9 @@ export function CopilotBar({
         <div role="group" aria-label="Copilot budget tier" className="flex rounded-lg border border-line bg-mist/60 p-0.5 text-[11px]">
           {(
             [
-              { v: "economy", label: "Economy" },
+              { v: "budget", label: "Budget" },
               { v: "standard", label: "Standard" },
+              { v: "premium", label: "Premium" },
               { v: "luxury", label: "Luxury" },
             ] as const
           ).map((tier) => (
@@ -224,7 +234,7 @@ export function CopilotBar({
       </div>
 
       {/* 5 Quick Architectural Prompt Chips */}
-      <div className="scroll-thin flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Quick architectural prompts">
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick architectural prompts">
         <span className="shrink-0 text-[11px] font-medium text-charcoal-400">Try:</span>
         {COPILOT_QUICK_CHIPS.map((chip) => (
           <button
@@ -251,17 +261,24 @@ export function CopilotBar({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Badge tone="bronze">
+                <Badge
+                  tone="bronze"
+                  title={
+                    preview.proposal.engine === "llm_assisted_v1"
+                      ? "Live LLM architectural assistant"
+                      : "Built-in instant architectural AI engine — works with zero delay"
+                  }
+                >
                   {preview.proposal.source === "style_transfer" ? (
                     <Palette className="size-3" />
                   ) : (
                     <Sparkles className="size-3" />
                   )}
                   {preview.proposal.source === "style_transfer"
-                    ? "Style DNA · Offline"
+                    ? "Style DNA · Instant"
                     : preview.proposal.engine === "llm_assisted_v1"
-                      ? "AI Architect · LLM"
-                      : "AI Architect · Offline"}
+                      ? "AI Architect · Live"
+                      : "Studio AI · Instant"}
                 </Badge>
                 {preview.comparingBefore && (
                   <Badge tone="warning" className="font-semibold">

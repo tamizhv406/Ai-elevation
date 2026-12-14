@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -17,8 +18,22 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.base import utcnow
-from app.models import ROLES, Customer, Material, Plan, Role, User
+from app.models import (
+    ROLES,
+    BuildingStructure,
+    Customer,
+    Elevation,
+    ElevationVersion,
+    Material,
+    Plan,
+    Project,
+    Role,
+    StructureVersion,
+    User,
+)
+from app.services import structure as structure_svc
 from app.services.catalog import MATERIALS, PLANS
+from app.services.elevation_engine import STYLES, generate_design, verify_design
 from app.services.usage import ensure_subscription
 
 ROLE_DESC = {"designer": "Architect / building designer", "customer": "House owner / client", "admin": "Platform administrator"}
@@ -59,6 +74,282 @@ def _user(db: Session, email: str, name: str, role: str, password: str) -> User:
     return u
 
 
+def _showcase_id(slug: str) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"aes-demo-{slug}"))
+
+
+def _confirmed_showcase_geometry(
+    *,
+    width: float,
+    depth: float,
+    site_width: float,
+    site_depth: float,
+    roof_type: str = "flat",
+    pitch_deg: float = 0.0,
+    overhang: float = 0.45,
+) -> dict:
+    return {
+        "width": width,
+        "depth": depth,
+        "site_width": site_width,
+        "site_depth": site_depth,
+        "width_known": True,
+        "depth_known": True,
+        "site_width_known": True,
+        "site_depth_known": True,
+        "has_3d_model": True,
+        "preliminary": False,
+        "plinth_height": 0.6,
+        "wall_thickness": 0.23,
+        "floors": [
+            {"index": 0, "height": 3.1, "label": "Ground floor", "verification_status": "confirmed", "plan_verified": True},
+            {"index": 1, "height": 3.0, "label": "First floor", "verification_status": "confirmed", "plan_verified": True},
+        ],
+        "openings": [
+            {
+                "id": "op_gf_door", "facade": "front", "floor": 0, "type": "door", "subtype": "main_entrance_door",
+                "x": round(width * 0.14, 2), "width": 1.2, "sill": 0.0, "height": 2.2,
+                "height_known": True, "verification_status": "confirmed", "provenance": "user_confirmed",
+            },
+            {
+                "id": "op_gf_win_main", "facade": "front", "floor": 0, "type": "window", "subtype": "double_window",
+                "x": round(width * 0.42, 2), "width": 1.8, "sill": 0.9, "height": 1.35,
+                "height_known": True, "verification_status": "confirmed", "provenance": "user_confirmed",
+            },
+            {
+                "id": "op_gf_win_right", "facade": "right", "floor": 0, "type": "window", "subtype": "double_window",
+                "x": round(depth * 0.35, 2), "width": 1.6, "sill": 0.9, "height": 1.3,
+                "height_known": True, "verification_status": "confirmed", "provenance": "user_confirmed",
+            },
+            {
+                "id": "op_ff_win_left", "facade": "front", "floor": 1, "type": "window", "subtype": "sliding_window",
+                "x": round(width * 0.12, 2), "width": 1.8, "sill": 0.9, "height": 1.35,
+                "height_known": True, "verification_status": "confirmed", "provenance": "user_confirmed",
+            },
+            {
+                "id": "op_ff_bal_door", "facade": "front", "floor": 1, "type": "door", "subtype": "balcony_opening",
+                "x": round(width * 0.54, 2), "width": 1.6, "sill": 0.0, "height": 2.1,
+                "height_known": True, "verification_status": "confirmed", "provenance": "user_confirmed",
+            },
+            {
+                "id": "op_rear_win", "facade": "rear", "floor": 0, "type": "window", "subtype": "single_window",
+                "x": round(width * 0.4, 2), "width": 1.4, "sill": 0.9, "height": 1.3,
+                "height_known": True, "verification_status": "confirmed", "provenance": "user_confirmed",
+            },
+        ],
+        "balconies": [
+            {
+                "id": "bal_ff_front", "facade": "front", "floor": 1,
+                "x": round(width * 0.48, 2), "width": 3.2, "depth": 1.2,
+                "kind": "projected", "has_supports": False,
+                "verification_status": "confirmed", "provenance": "user_confirmed",
+            },
+        ],
+        "pillars": [],
+        "porches": [],
+        "roof": {
+            "type": roof_type,
+            "pitch_deg": pitch_deg,
+            "overhang": overhang,
+            "parapet_height": 0.9 if roof_type == "flat" else 0.3,
+        },
+        "provenance": {
+            "width": "user_confirmed",
+            "depth": "user_confirmed",
+            "site_width": "user_confirmed",
+            "site_depth": "user_confirmed",
+            "plinth_height": "user_confirmed",
+            "wall_thickness": "user_confirmed",
+            "floor_height": "user_confirmed",
+            "floor_0_height": "user_confirmed",
+            "floor_1_height": "user_confirmed",
+            "floor_count": "user_confirmed",
+            "footprint": "user_confirmed",
+        },
+    }
+
+
+def _seed_showcase_project(
+    db: Session,
+    *,
+    slug: str,
+    designer: User,
+    customer: Customer | None,
+    name: str,
+    location: str,
+    building_type: str,
+    width: float,
+    depth: float,
+    site_width: float,
+    site_depth: float,
+    description: str,
+    roof_type: str,
+    pitch_deg: float,
+    concepts: list[tuple[str, int, str]],
+) -> None:
+    known_materials = {m[0] for m in MATERIALS}
+    project = db.scalar(
+        select(Project).where(
+            Project.designer_id == designer.id,
+            Project.name == name,
+            Project.deleted_at.is_(None),
+        )
+    )
+    if not project:
+        project = db.get(Project, _showcase_id(f"proj-{slug}"))
+    if not project:
+        project = Project(
+            id=_showcase_id(f"proj-{slug}"),
+            designer_id=designer.id,
+            customer_id=customer.id if customer else None,
+            name=name,
+            location=location,
+            building_type=building_type,
+            floors=2,
+            plot_width=site_width,
+            plot_depth=site_depth,
+            building_width=width,
+            building_depth=depth,
+            description=description,
+            status="designing",
+        )
+        db.add(project)
+        db.flush()
+
+    st = db.scalar(select(BuildingStructure).where(BuildingStructure.project_id == project.id))
+    if not st:
+        st = structure_svc.get_or_create_structure(db, project)
+
+    sv = db.scalar(
+        select(StructureVersion)
+        .where(StructureVersion.structure_id == st.id, StructureVersion.status == "confirmed")
+        .order_by(StructureVersion.version_number.desc())
+        .limit(1)
+    )
+    if not sv:
+        geom = _confirmed_showcase_geometry(
+            width=width,
+            depth=depth,
+            site_width=site_width,
+            site_depth=site_depth,
+            roof_type=roof_type,
+            pitch_deg=pitch_deg,
+        )
+        sv = structure_svc.create_version(
+            db,
+            st,
+            geom,
+            designer,
+            source="project_fields",
+            notes=f"Confirmed showcase structure for {name}",
+        )
+        structure_svc.confirm_version(db, sv, designer)
+
+    existing_count = db.scalar(
+        select(func.count()).select_from(Elevation).where(Elevation.project_id == project.id, Elevation.deleted_at.is_(None))
+    ) or 0
+    if existing_count > 0:
+        return
+
+    for idx, (style, archetype_seed, custom_title) in enumerate(concepts, start=1):
+        design = generate_design(
+            sv.geometry,
+            style,
+            seed=archetype_seed,
+            preferences={"lighting": {"facade_uplights": True}},
+        )
+        # Ensure wall sconce / exterior light accent appears cleanly when free strip allows
+        if idx == 1 and not any(el.get("type") in ("exterior_light", "wall_sconce") for el in design["elements"]):
+            design["elements"].append({
+                "id": f"seed_sconce_{idx}",
+                "type": "wall_sconce",
+                "facade": "front",
+                "floor": 0,
+                "x": 0.35,
+                "y": 2.25,
+                "width": 0.22,
+                "height": 0.38,
+                "depth": 0.12,
+                "material": design["zones"]["window_frames"],
+                "visible": True,
+            })
+        verify_design(design, sv.geometry, known_materials)
+        el_id = _showcase_id(f"el-{slug}-{idx}")
+        if db.get(Elevation, el_id):
+            continue
+        label = STYLES[style]["label"]
+        title = custom_title or design.get("concept_title") or f"Concept {idx}"
+        elevation = Elevation(
+            id=el_id,
+            project_id=project.id,
+            structure_version_id=sv.id,
+            name=f"{label} — {title}"[:180],
+            style=style,
+            created_by=designer.id,
+        )
+        db.add(elevation)
+        db.flush()
+        ver = ElevationVersion(
+            id=_showcase_id(f"ev-{slug}-{idx}-v1"),
+            elevation_id=elevation.id,
+            version_number=1,
+            design=design,
+            change_summary="Showcase concept",
+            created_by=designer.id,
+        )
+        db.add(ver)
+        db.flush()
+        elevation.current_version_id = ver.id
+
+
+def _seed_showcase_projects(db: Session, designer: User, customer: Customer) -> None:
+    _seed_showcase_project(
+        db,
+        slug="chennai-villa",
+        designer=designer,
+        customer=customer,
+        name="Suresh 2-BHK Modern Villa — Chennai",
+        location="Chennai, Tamil Nadu",
+        building_type="villa",
+        width=10.5,
+        depth=12.0,
+        site_width=13.5,
+        site_depth=16.0,
+        description="2-BHK modern residential villa with double-height entry bay, upper balcony, terracotta jaali screen, timber pergola and warm architectural lighting.",
+        roof_type="flat",
+        pitch_deg=0.0,
+        concepts=[
+            ("modern", 5, "Ribbed Signature Pier & Double Canopy"),
+            ("traditional_indian", 3, "Terracotta Jaali Tower & Crested Parapet"),
+            ("tropical", 2, "Cantilevered Timber Pergola & Vertical Fins"),
+            ("minimalist", 0, "Cantilevered Minimalist Blade & Recessed Bay"),
+            ("luxury", 1, "Monumental Stone Portal & Corner Wrap"),
+            ("contemporary", 4, "Stepped Asymmetric Skyline & Slotted Box"),
+        ],
+    )
+    _seed_showcase_project(
+        db,
+        slug="kochi-duplex",
+        designer=designer,
+        customer=None,
+        name="Kochi Tropical Duplex — G+1",
+        location="Kochi, Kerala",
+        building_type="residential",
+        width=12.0,
+        depth=14.0,
+        site_width=15.0,
+        site_depth=18.0,
+        description="Kerala G+1 tropical duplex featuring monsoon chajja shading, teak louvers, terracotta jaali ventilation and deep sit-out balcony.",
+        roof_type="hip",
+        pitch_deg=22.0,
+        concepts=[
+            ("tropical", 2, "Kerala Timber Pergola & Monsoon Shading"),
+            ("traditional_indian", 3, "Perforated Jaali Screen & Sandstone Trim"),
+            ("minimalist", 0, "Clean Coastal Stucco & Recessed Bay"),
+        ],
+    )
+
+
 def seed_demo(db: Session) -> dict:
     admin = _user(db, "admin@demo.example.com", "Platform Admin", "admin", DEMO_PASSWORD)
     designer = _user(db, "designer@demo.example.com", "Asha Menon", "designer", DEMO_PASSWORD)
@@ -67,8 +358,13 @@ def seed_demo(db: Session) -> dict:
     customer_user = _user(db, "customer@demo.example.com", "Ravi Kumar", "customer", DEMO_PASSWORD)
     c = db.scalar(select(Customer).where(Customer.designer_id == designer.id, Customer.email == customer_user.email))
     if not c:
-        db.add(Customer(designer_id=designer.id, user_id=customer_user.id, full_name="Ravi Kumar", email=customer_user.email,
-                        phone="+91 98450 00000", address="Whitefield, Bengaluru"))
+        c = Customer(
+            designer_id=designer.id, user_id=customer_user.id, full_name="Ravi Kumar", email=customer_user.email,
+            phone="+91 98450 00000", address="Whitefield, Bengaluru",
+        )
+        db.add(c)
+        db.flush()
+    _seed_showcase_projects(db, designer, c)
     db.commit()
     return {"admin": admin.email, "designer": designer.email, "customer": customer_user.email, "password": DEMO_PASSWORD}
 

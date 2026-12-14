@@ -32,7 +32,7 @@ export function NotificationsPage() {
                 <div className="flex items-start gap-3">
                   <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.read_at ? "bg-transparent" : "bg-bronze")} aria-label={n.read_at ? undefined : "Unread"} />
                   <div className="min-w-0 flex-1"><p className={cn("text-sm", !n.read_at && "font-semibold")}>{n.title}</p><p className="mt-0.5 text-[13px] text-charcoal-500">{n.body}</p></div>
-                  <span className="shrink-0 text-xs text-charcoal-300">{timeAgo(n.created_at)}</span>
+                  <span className="shrink-0 text-xs text-charcoal-500">{timeAgo(n.created_at)}</span>
                 </div>
               );
               return (

@@ -51,7 +51,7 @@ export function SupportPage() {
                   <div className="flex items-start justify-between gap-2"><p className="font-medium">{i.subject}</p><Badge tone={STATUS_TONE[i.status]}>{i.status.replace("_", " ")}</Badge></div>
                   <p className="mt-1 whitespace-pre-line text-charcoal-500">{i.body}</p>
                   {i.admin_note && <p className="mt-2 rounded-lg bg-mist p-2"><b className="font-medium">Admin reply:</b> {i.admin_note}</p>}
-                  <p className="mt-1.5 text-xs text-charcoal-300">{formatDateTime(i.created_at)}</p>
+                  <p className="mt-1.5 text-xs text-charcoal-500">{formatDateTime(i.created_at)}</p>
                 </li>
               ))}
             </ul>

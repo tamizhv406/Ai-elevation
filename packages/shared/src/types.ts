@@ -527,14 +527,15 @@ export interface ElevationVersion {
 }
 
 export type CopilotFacadeScope = "front" | "all";
-export type CopilotBudgetTier = "economy" | "standard" | "luxury";
+export type CopilotBudgetTier = Budget;
 export type CopilotLightingMood = "daylight" | "golden_hour" | "dusk";
 
 export interface CopilotRequest {
   prompt: string;
   current_design: ElevationDesign;
   facade_scope?: CopilotFacadeScope;
-  budget_tier?: CopilotBudgetTier;
+  budget?: Budget;
+  budget_tier?: CopilotBudgetTier | "economy";
 }
 
 export interface CopilotChangeItem {
@@ -561,6 +562,8 @@ export type PhotorealEnvironmentPreset =
 
 export interface PhotorealRenderRequest {
   snapshot_data_url: string;
+  depth_image_base64?: string | null;
+  normal_image_base64?: string | null;
   lighting_mood?: PhotorealLightingMood;
   environment_preset?: PhotorealEnvironmentPreset;
   control_strength?: number;
@@ -578,6 +581,7 @@ export interface PhotorealRenderOut {
   engine: string;
   prompt_used: string;
   structure_lock_note: string;
+  conditioning_maps?: string[];
   created_at: string;
 }
 

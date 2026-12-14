@@ -12,7 +12,6 @@ from app.core.deps import get_current_user, load_project
 from app.core.errors import bad_request, forbidden
 from app.db.session import get_db
 from app.models import ROLE_CUSTOMER, Approval, BuildingStructure, Elevation, ElevationVersion, Material, StructureVersion, User
-from app.services.activity import log_activity
 from app.services.export_pdf import build_presentation
 from app.services.storage import get_storage
 
@@ -67,8 +66,6 @@ def export_pdf(project_id: str, elevation_ids: str | None = Query(None, descript
         structure={"version_number": sv.version_number, "status": sv.status, "geometry": sv.geometry} if sv else {},
         measurements=[{"key": m.key, "value": m.value, "unit": m.unit, "provenance": m.provenance} for m in (sv.measurements if sv else [])],
         elevations=payload, materials=materials, generated_by=user.full_name)
-    log_activity(db, user.id, "project.exported", "project", project.id, project_id=project.id, details={"elevations": len(els)})
-    db.commit()
     fname = re.sub(r"[^A-Za-z0-9_-]+", "_", project.name)[:60] or "project"
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{fname}_elevations.pdf"'})

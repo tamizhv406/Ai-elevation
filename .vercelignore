@@ -3,6 +3,7 @@ backend/
 apps/mobile/
 docs/
 .agents/
+.github/
 .git/
 node_modules/
 **/node_modules/

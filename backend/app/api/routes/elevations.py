@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.routes.structures import latest_confirmed
-from app.api.serializers import elevation_out, version_out
+from app.api.serializers import elevation_out, elevations_out, version_out
 from app.core.deps import get_current_user, load_elevation, load_project, require_designer
 from app.core.errors import AppError, bad_request, not_found
 from app.db.base import utcnow
@@ -131,7 +131,7 @@ def list_elevations(project_id: str, status: str | None = None, favorites: bool 
         q = q.where(Elevation.status == status)
     if favorites:
         q = q.join(Favorite, (Favorite.elevation_id == Elevation.id) & (Favorite.user_id == user.id))
-    return [elevation_out(db, e, user) for e in db.scalars(q.order_by(Elevation.created_at)).all()]
+    return elevations_out(db, db.scalars(q.order_by(Elevation.created_at)).all(), user)
 
 
 @router.get("/elevations/compare", response_model=list[ElevationOut])
@@ -140,15 +140,15 @@ def compare(ids: str = Query(..., description="Comma-separated elevation ids (2-
     id_list = [i for i in ids.split(",") if i][:6]
     if len(id_list) < 2:
         raise bad_request("Select at least two designs to compare", code="compare_min")
-    out = []
+    loaded: list[Elevation] = []
     project_ids = set()
     for i in id_list:
         e, p = load_elevation(db, i, user)
         project_ids.add(p.id)
-        out.append(elevation_out(db, e, user))
+        loaded.append(e)
     if len(project_ids) > 1:
         raise bad_request("Designs must belong to the same project", code="compare_projects")
-    return out
+    return elevations_out(db, loaded, user)
 
 
 @router.get("/elevations/{elevation_id}")
@@ -569,6 +569,8 @@ def create_photoreal_render(
             geometry=(sv.geometry if sv else {}) or {},
             material_names=mat_names,
             snapshot_data_url=body.snapshot_data_url,
+            depth_image_base64=body.depth_image_base64,
+            normal_image_base64=body.normal_image_base64,
             lighting_mood=body.lighting_mood,
             environment_preset=body.environment_preset,
             control_strength=body.control_strength,
@@ -583,7 +585,12 @@ def create_photoreal_render(
         "elevation",
         e.id,
         project_id=project.id,
-        details={"render_id": record["id"], "mood": body.lighting_mood, "engine": record["engine"]},
+        details={
+            "render_id": record["id"],
+            "mood": body.lighting_mood,
+            "engine": record["engine"],
+            "conditioning_maps": record.get("conditioning_maps", []),
+        },
     )
     db.commit()
     return PhotorealRenderOut.model_validate(record)

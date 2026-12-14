@@ -97,6 +97,7 @@ describe("Three.js Scene Factory & GLB Export (R2.2)", () => {
       const exported = await exportThreeSceneToGlb(built.group, { homeScene });
       expect(exported.filename).toBe("suresh-2-bhk-smart-home-v10-structure.glb");
       expect(exported.summary.valid).toBe(true);
+      expect(exported.summary.schemaVersion).toBe(homeScene.schema_version);
       expect(exported.summary.byteLength).toBeGreaterThan(1000);
       expect(exported.summary.meshCount).toBeGreaterThan(0);
       expect(exported.summary.materialCount).toBeGreaterThan(0);
@@ -206,6 +207,7 @@ describe("Three.js Scene Factory & GLB Export (R2.2)", () => {
       versionNumber: 3,
     });
     expect(combinedVisible.filename).toBe("villa-demo-modern-facade-v3-combined.glb");
+    expect(combinedVisible.summary.schemaVersion).toBe(hs.schema_version);
     expect(combinedVisible.summary.groups).toEqual({ hasStructure: true, hasElevationDesign: true });
     expect(combinedVisible.summary.materialCount).toBeGreaterThan(0);
 
@@ -235,6 +237,7 @@ describe("Three.js Scene Factory & GLB Export (R2.2)", () => {
       versionNumber: 3,
     });
     expect(structureOnly.filename).toBe("villa-demo-modern-facade-v3-structure.glb");
+    expect(structureOnly.summary.schemaVersion).toBe(hs.schema_version);
     expect(structureOnly.summary.groups).toEqual({ hasStructure: true, hasElevationDesign: false });
 
     const reimportedCombined = await parseGlbWithLoader(combinedVisible.buffer);
@@ -248,5 +251,44 @@ describe("Three.js Scene Factory & GLB Export (R2.2)", () => {
     expect(reimportedStruct.nodeNames).toContain("Structure");
     expect(reimportedStruct.nodeNames).not.toContain("ElevationDesign");
     expect(reimportedStruct.size.x).toBeGreaterThanOrEqual(8.8);
+  });
+
+  it("extracts schemaVersion from scene or asset extras as well as HomeScene node extras", () => {
+    const buildGlbFromDoc = (doc: Record<string, unknown>): ArrayBuffer => {
+      const jsonBytes = new TextEncoder().encode(JSON.stringify(doc));
+      const pad = (4 - (jsonBytes.length % 4)) % 4;
+      const jsonPadded = new Uint8Array(jsonBytes.length + pad);
+      jsonPadded.set(jsonBytes);
+      jsonPadded.fill(0x20, jsonBytes.length);
+      const binPayload = new Uint8Array(4);
+      const total = 12 + 8 + jsonPadded.length + 8 + binPayload.length;
+      const buf = new ArrayBuffer(total);
+      const view = new DataView(buf);
+      view.setUint32(0, 0x46546c67, true);
+      view.setUint32(4, 2, true);
+      view.setUint32(8, total, true);
+      view.setUint32(12, jsonPadded.length, true);
+      view.setUint32(16, 0x4e4f534a, true);
+      new Uint8Array(buf, 20, jsonPadded.length).set(jsonPadded);
+      const binOffset = 20 + jsonPadded.length;
+      view.setUint32(binOffset, binPayload.length, true);
+      view.setUint32(binOffset + 4, 0x004e4942, true);
+      return buf;
+    };
+
+    const sceneExtrasGlb = buildGlbFromDoc({
+      asset: { version: "2.0" },
+      scenes: [{ name: "Main", extras: { schemaVersion: "2.1" } }],
+      nodes: [{ name: "Structure" }],
+      meshes: [{}],
+    });
+    expect(validateGlbBuffer(sceneExtrasGlb).schemaVersion).toBe("2.1");
+
+    const assetExtrasGlb = buildGlbFromDoc({
+      asset: { version: "2.0", extras: { schemaVersion: "1.5" } },
+      nodes: [{ name: "Structure" }],
+      meshes: [{}],
+    });
+    expect(validateGlbBuffer(assetExtrasGlb).schemaVersion).toBe("1.5");
   });
 });

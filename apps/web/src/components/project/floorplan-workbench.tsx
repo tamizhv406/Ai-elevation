@@ -103,6 +103,7 @@ export function FloorplanWorkbench({
   floorIndex = 0,
   dimUnit = "m",
   initialMode,
+  calibrateOnly = false,
   readOnly = false,
   canUndo = false,
   canRedo = false,
@@ -121,13 +122,14 @@ export function FloorplanWorkbench({
   floorIndex?: number;
   dimUnit?: DimensionUnit;
   initialMode?: "calibrate" | "footprint" | "openings";
+  calibrateOnly?: boolean;
   readOnly?: boolean;
   canUndo?: boolean;
   canRedo?: boolean;
   onUndo?: () => void;
   onRedo?: () => void;
   onReset?: () => void;
-  onSaveChanges?: () => void;
+  onSaveChanges?: () => void | Promise<void>;
   onGeometryChange?: (next: StructureGeometry, opts?: { recordHistory?: boolean; baseline?: StructureGeometry }) => void;
   onUpdated?: (updated?: BuildingInput) => void;
   onSelectOpening?: (index: number) => void;
@@ -135,8 +137,10 @@ export function FloorplanWorkbench({
   onSelectEntity?: (id: string | null) => void;
 }) {
   const toast = useToast();
+  const isCalibrateOnly = Boolean(calibrateOnly || (!geometry && !onGeometryChange && input));
+  const canEditCad = !readOnly && !isCalibrateOnly && Boolean(geometry && onGeometryChange);
   const initialTool: EditorTool =
-    initialMode === "calibrate" ? "calibrate" : initialMode === "openings" ? "edit_opening" : "move_point";
+    isCalibrateOnly || initialMode === "calibrate" ? "calibrate" : initialMode === "openings" ? "edit_opening" : "move_point";
   const [tool, setTool] = useState<EditorTool>(initialTool);
 
   const f = input?.analysis?.findings ?? {};
@@ -759,7 +763,7 @@ export function FloorplanWorkbench({
         const polyNorm = currentPolyM.map(([px, pz]) => [+(px / Math.max(0.1, W)).toFixed(4), +(pz / Math.max(0.1, D)).toFixed(4)] as [number, number]);
         await api.uploads.updateFootprint(input.id, { polygon_norm: polyNorm, confirm: true });
       }
-      onSaveChanges?.();
+      await onSaveChanges?.();
       if (!onSaveChanges && input) {
         await api.structures.rebuild3d(input.project_id, { accept_preliminary: true, preserve_manual_edits: true });
         toast.success("Footprint saved & 3D rebuilt");
@@ -811,18 +815,20 @@ export function FloorplanWorkbench({
     onGeometryChange(next);
   };
 
-  const TOOLS: { id: EditorTool; label: string; icon: typeof MousePointer2; tab?: boolean }[] = [
-    { id: "select", label: "Select", icon: MousePointer2 },
-    { id: "move_point", label: "Move pt", icon: Move },
-    { id: "add_point", label: "Add pt", icon: Plus },
-    { id: "delete_point", label: "Del pt", icon: Trash2 },
-    { id: "draw_wall", label: "Draw wall", icon: Pencil },
-    { id: "edit_wall", label: "Edit wall", icon: Square },
-    { id: "add_opening", label: "Add opening", icon: DoorOpen },
-    { id: "edit_opening", label: "Edit opening", icon: Layers },
-    { id: "delete_opening", label: "Del opening", icon: Trash2 },
-    ...(input ? [{ id: "calibrate" as const, label: "Calibrate scale", icon: Ruler, tab: true }] : []),
-  ];
+  const TOOLS: { id: EditorTool; label: string; icon: typeof MousePointer2; tab?: boolean }[] = isCalibrateOnly
+    ? (input ? [{ id: "calibrate" as const, label: "Calibrate scale", icon: Ruler, tab: true }] : [])
+    : [
+        { id: "select", label: "Select", icon: MousePointer2 },
+        { id: "move_point", label: "Move pt", icon: Move },
+        { id: "add_point", label: "Add pt", icon: Plus },
+        { id: "delete_point", label: "Del pt", icon: Trash2 },
+        { id: "draw_wall", label: "Draw wall", icon: Pencil },
+        { id: "edit_wall", label: "Edit wall", icon: Square },
+        { id: "add_opening", label: "Add opening", icon: DoorOpen },
+        { id: "edit_opening", label: "Edit opening", icon: Layers },
+        { id: "delete_opening", label: "Del opening", icon: Trash2 },
+        ...(input ? [{ id: "calibrate" as const, label: "Calibrate scale", icon: Ruler, tab: true }] : []),
+      ];
 
   const svgCursorClass = dragSession
     ? "cursor-grabbing"
@@ -834,8 +840,8 @@ export function FloorplanWorkbench({
           ? "cursor-grab"
           : "cursor-default";
 
-  const canDragGeometry = !readOnly && (tool === "select" || tool === "move_point" || tool === "edit_wall");
-  const canDragOpening = !readOnly && (tool === "select" || tool === "move_point" || tool === "edit_opening");
+  const canDragGeometry = canEditCad && (tool === "select" || tool === "move_point" || tool === "edit_wall");
+  const canDragOpening = canEditCad && (tool === "select" || tool === "move_point" || tool === "edit_opening");
 
   return (
     <div className="space-y-3">
@@ -863,7 +869,7 @@ export function FloorplanWorkbench({
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          {!readOnly && (
+          {canEditCad && (
             <>
               <div className="inline-flex items-center gap-1 rounded-md border border-line bg-white px-1.5 py-0.5 text-xs">
                 <Grid className="size-3 text-charcoal-500" />
@@ -896,7 +902,7 @@ export function FloorplanWorkbench({
               </button>
             </>
           )}
-          {onUndo && (
+          {canEditCad && onUndo && (
             <Button
               size="sm"
               variant="ghost"
@@ -907,7 +913,7 @@ export function FloorplanWorkbench({
               onClick={onUndo}
             />
           )}
-          {onRedo && (
+          {canEditCad && onRedo && (
             <Button
               size="sm"
               variant="ghost"
@@ -918,7 +924,7 @@ export function FloorplanWorkbench({
               onClick={onRedo}
             />
           )}
-          {onReset && (
+          {canEditCad && onReset && (
             <Button
               size="sm"
               variant="ghost"
@@ -928,7 +934,7 @@ export function FloorplanWorkbench({
               onClick={onReset}
             />
           )}
-          {!readOnly && (
+          {canEditCad && (
             <Button size="sm" icon={<Save className="size-3.5" />} loading={busy} onClick={() => void persistFootprintAndGeometry()}>
               Save changes
             </Button>
@@ -951,7 +957,7 @@ export function FloorplanWorkbench({
           </span>
           {effectiveOrtho && <Badge tone="info">45° Ortho Lock</Badge>}
         </div>
-        {!readOnly && geometry && onGeometryChange && (
+        {canEditCad && geometry && onGeometryChange && (
           <div className="flex flex-wrap items-center gap-1">
             {tool === "add_opening" && (
               <Select
@@ -1458,7 +1464,7 @@ export function FloorplanWorkbench({
               })}
 
             {/* Corner point handles & midpoint inserters */}
-            {!readOnly &&
+            {canEditCad &&
               svgPolyPts.map((pt, idx) => {
                 const nxt = svgPolyPts[(idx + 1) % svgPolyPts.length];
                 const mx = (pt[0] + nxt[0]) / 2;
@@ -1560,11 +1566,11 @@ export function FloorplanWorkbench({
                     <g
                       key={`dim-${idx}`}
                       data-testid={`dim-pill-${idx}`}
-                      className={readOnly ? "cursor-default" : "cursor-pointer"}
+                      className={canEditCad ? "cursor-pointer" : "cursor-default"}
                       onPointerEnter={() => setHoveredDimKey(dimKey)}
                       onPointerLeave={() => setHoveredDimKey((cur) => (cur === dimKey ? null : cur))}
                       onPointerDown={(ev) => {
-                        if (readOnly) return;
+                        if (!canEditCad) return;
                         ev.stopPropagation();
                         setEditingDim({
                           target: { kind: "poly_edge", edgeIdx: idx },
@@ -1609,11 +1615,11 @@ export function FloorplanWorkbench({
                   <g
                     key={`wdim-${w.id}`}
                     data-testid={`wall-dim-pill-${w.id}`}
-                    className={readOnly ? "cursor-default" : "cursor-pointer"}
+                    className={canEditCad ? "cursor-pointer" : "cursor-default"}
                     onPointerEnter={() => setHoveredDimKey(dimKey)}
                     onPointerLeave={() => setHoveredDimKey((cur) => (cur === dimKey ? null : cur))}
                     onPointerDown={(ev) => {
-                      if (readOnly) return;
+                      if (!canEditCad) return;
                       ev.stopPropagation();
                       setSelectedWallId(w.id);
                       onSelectEntity?.(w.id);
@@ -1803,7 +1809,7 @@ export function FloorplanWorkbench({
               Columns
             </span>
           </div>
-          <span>Click any dimension label to resize · Shift for 45° lock</span>
+          <span>{canEditCad ? "Click any dimension label to resize · Shift for 45° lock" : "Click two points along a known wall to calibrate scale"}</span>
         </div>
       </div>
 

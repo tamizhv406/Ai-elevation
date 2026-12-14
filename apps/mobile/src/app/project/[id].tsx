@@ -1,16 +1,34 @@
-import { BUILDING_TYPE_LABEL, formatMetres, neutralDesign, slugStyle, type Elevation, type Material } from "@aes/shared";
+import {
+  BUILDING_TYPE_LABEL,
+  formatMetres,
+  neutralDesign,
+  slugStyle,
+  type Budget,
+  type Elevation,
+  type Material,
+  type StyleInfo,
+} from "@aes/shared";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, Image, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { ImportedModelViewer } from "@/components/imported-model-viewer";
 import { ModelViewer } from "@/components/model-viewer";
-import { Badge, Button, Card, ElevationStatusBadge, ErrorView, H, Loading, Muted, Notice, ProjectStatusBadge, s } from "@/components/ui";
+import { Badge, Button, Card, Chip, ElevationStatusBadge, ErrorView, Field, H, Loading, Muted, Notice, ProgressBar, ProjectStatusBadge, s } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useFocusData } from "@/lib/hooks";
+import { useFocusData, useJobStream } from "@/lib/hooks";
 import { downloadAndShare, useAuthHeaders } from "@/lib/media";
 import { colors } from "@/lib/theme";
 
 let materialCache: Material[] | null = null;
+let styleCache: StyleInfo[] | null = null;
+
+const BUDGETS: { key: Budget; label: string }[] = [
+  { key: "budget", label: "Budget" },
+  { key: "standard", label: "Standard" },
+  { key: "premium", label: "Premium" },
+  { key: "luxury", label: "Luxury" },
+];
 
 function DesignCard({ e, headers }: { e: Elevation; headers: Record<string, string> | null }) {
   const v = e.current_version;
@@ -38,29 +56,87 @@ export default function ProjectScreen() {
   const isDesigner = user?.role !== "customer";
   const headers = useAuthHeaders();
   const [busy, setBusy] = useState<string | null>(null);
+  const [previewModelId, setPreviewModelId] = useState<string | null>(null);
+  const [showGenerator, setShowGenerator] = useState(false);
+  const [selectedStyles, setSelectedStyles] = useState<string[]>(["modern"]);
+  const [genCount, setGenCount] = useState(3);
+  const [genBudget, setGenBudget] = useState<Budget>("standard");
+  const [genNotes, setGenNotes] = useState("");
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
+
   const data = useFocusData(async () => {
-    const [project, elevations, structure, inputs, materials] = await Promise.all([
+    const [project, elevations, structure, inputs, materials, styles] = await Promise.all([
       api.projects.get(id),
       api.elevations.list(id),
       api.structures.get(id).catch(() => null),
       isDesigner ? api.uploads.list(id) : Promise.resolve([]),
       materialCache ? Promise.resolve(materialCache) : api.materials.list().catch(() => []),
+      isDesigner ? (styleCache ? Promise.resolve(styleCache) : api.elevations.styles().catch(() => [])) : Promise.resolve([]),
     ]);
     if (materials.length) materialCache = materials;
+    if (styles.length) styleCache = styles;
     const structureHomeScene = structure?.latest_confirmed_id
       ? await api.structures.homeScene(structure.latest_confirmed_id).catch(() => null)
       : null;
-    return { project, elevations, structure, inputs, materials, structureHomeScene };
+    return { project, elevations, structure, inputs, materials, styles, structureHomeScene };
   }, [id]);
+
+  const jobStream = useJobStream({
+    jobId: activeJobId,
+    projectId: id,
+    onComplete: (job) => {
+      setActiveJobId(null);
+      if (job.status === "succeeded") {
+        setShowGenerator(false);
+        void data.reload();
+        Alert.alert("Designs ready", "New elevation concepts have been generated.");
+      } else if (job.status === "failed") {
+        Alert.alert("Generation failed", job.error ?? "Please try again.");
+      }
+    },
+  });
 
   if (data.loading && !data.data) return <Loading />;
   if (data.error || !data.data) return <ErrorView error={data.error} onRetry={data.reload} />;
-  const { project: p, elevations, structure, inputs, materials, structureHomeScene } = data.data;
+  const { project: p, elevations, structure, inputs, materials, styles, structureHomeScene } = data.data;
   const confirmed = structure?.current?.status === "confirmed" ? structure.current.geometry : null;
+  const draftStructure = structure?.current && structure.current.status !== "confirmed" ? structure.current : null;
+  const canGenerate = Boolean(confirmed || structure?.current?.geometry?.has_3d_model);
+  const previewInput = inputs.find((x) => x.id === previewModelId && x.kind === "model3d") ?? null;
 
   async function act(key: string, fn: () => Promise<unknown>) {
     setBusy(key);
     try { await fn(); await data.reload(); } catch (e) { Alert.alert("Something went wrong", errorMessage(e)); } finally { setBusy(null); }
+  }
+
+  function toggleStyle(key: string) {
+    setSelectedStyles((prev) => {
+      if (prev.includes(key)) {
+        return prev.length > 1 ? prev.filter((x) => x !== key) : prev;
+      }
+      return [...prev, key];
+    });
+  }
+
+  async function startGeneration() {
+    if (selectedStyles.length === 0) return;
+    setBusy("generate");
+    try {
+      const job = await api.elevations.generate(p.id, {
+        styles: selectedStyles,
+        count: genCount,
+        allow_preliminary: !confirmed && Boolean(structure?.current?.geometry?.has_3d_model),
+        preferences: {
+          budget: genBudget,
+          notes: genNotes.trim() || undefined,
+        },
+      });
+      setActiveJobId(job.id);
+    } catch (e) {
+      Alert.alert("Could not start generation", errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
   }
 
   return (
@@ -82,7 +158,17 @@ export default function ProjectScreen() {
       </Card>
 
       <Card>
-        <H>Building structure</H>
+        <View style={[s.row, { justifyContent: "space-between", marginBottom: 4 }]}>
+          <H>Building structure</H>
+          {isDesigner && (
+            <Button
+              small
+              variant="secondary"
+              title={confirmed ? "Review / Edit" : "Review & confirm"}
+              onPress={() => router.push({ pathname: "/project/structure", params: { id: p.id } })}
+            />
+          )}
+        </View>
         {confirmed ? (
           <>
             <View style={[s.row, { gap: 6, marginVertical: 6 }]}><Badge label={`Confirmed v${structure!.current!.version_number}`} tone="success" /></View>
@@ -98,26 +184,119 @@ export default function ProjectScreen() {
               />
             )}
           </>
+        ) : draftStructure ? (
+          <>
+            <View style={[s.row, { gap: 6, marginVertical: 6 }]}><Badge label={`Draft v${draftStructure.version_number}`} tone="warning" /></View>
+            <Muted style={{ marginBottom: 8 }}>
+              {formatMetres(draftStructure.geometry.width)} × {formatMetres(draftStructure.geometry.depth)} · {draftStructure.geometry.floors.length} floors. Review dimensions and confirm before generating elevations.
+            </Muted>
+          </>
         ) : (
-          <Muted style={{ marginTop: 6 }}>{isDesigner ? "Not confirmed yet. Review and confirm the extracted structure on the web app before generating designs." : "Your designer is still preparing the building model."}</Muted>
+          <Muted style={{ marginTop: 6 }}>{isDesigner ? "Not built yet. Tap Review & confirm to create and verify the 3D building structure." : "Your designer is still preparing the building model."}</Muted>
         )}
       </Card>
 
       {isDesigner && (
         <Card>
           <View style={[s.row, { justifyContent: "space-between" }]}><H>Building inputs ({inputs.length})</H><Button small title="Upload" onPress={() => router.push({ pathname: "/project/upload", params: { id: p.id } })} /></View>
-          {inputs.length === 0 ? <Muted style={{ marginTop: 6 }}>Upload floor plans, photos of each side, or a 3D model.</Muted> : inputs.slice(0, 6).map((i) => (
+          {inputs.length === 0 ? <Muted style={{ marginTop: 6 }}>Upload floor plans, photos of each side, or a 3D model.</Muted> : inputs.slice(0, 8).map((i) => (
             <View key={i.id} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line, marginTop: 8 }}>
-              <View style={[s.row, { justifyContent: "space-between" }]}><Text style={{ flex: 1, color: colors.charcoal }} numberOfLines={1}>{i.original_filename}</Text><Badge label={i.status === "analyzed" ? "Analysed" : i.status === "failed" ? "Failed" : "Analysing"} tone={i.status === "analyzed" ? "success" : i.status === "failed" ? "danger" : "info"} /></View>
+              <View style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
+                <Text style={{ flex: 1, color: colors.charcoal }} numberOfLines={1}>{i.original_filename}</Text>
+                {i.kind === "model3d" && (
+                  <Button
+                    small
+                    variant={previewModelId === i.id ? "primary" : "secondary"}
+                    title={previewModelId === i.id ? "Hide 3D" : "Preview 3D"}
+                    onPress={() => setPreviewModelId((cur) => (cur === i.id ? null : i.id))}
+                  />
+                )}
+                <Badge label={i.status === "analyzed" ? "Analysed" : i.status === "failed" ? "Failed" : "Analysing"} tone={i.status === "analyzed" ? "success" : i.status === "failed" ? "danger" : "info"} />
+              </View>
+              {i.floor_plan && i.floor_plan.total_pages > 1 && (
+                <Muted style={{ fontSize: 12 }}>PDF page {i.floor_plan.page_number} of {i.floor_plan.total_pages}</Muted>
+              )}
               {i.analysis?.summary ? <Muted>{i.analysis.summary}</Muted> : i.error ? <Muted style={{ color: colors.danger }}>{i.error}</Muted> : null}
             </View>
           ))}
+          {previewInput && (
+            <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line }}>
+              <Muted style={{ marginBottom: 6, fontWeight: "600", color: colors.charcoal }}>
+                3D Model Preview · {previewInput.original_filename}
+              </Muted>
+              <ImportedModelViewer url={api.uploads.fileUrl(previewInput.id)} format={previewInput.file_format} height={240} />
+            </View>
+          )}
         </Card>
       )}
 
-      <H style={{ marginTop: 4, marginBottom: 8 }}>{isDesigner ? "Elevation designs" : "Design options"}</H>
+      <View style={[s.row, { justifyContent: "space-between", marginTop: 4, marginBottom: 8 }]}>
+        <H>{isDesigner ? "Elevation designs" : "Design options"}</H>
+        {isDesigner && canGenerate && !activeJobId && (
+          <Button
+            small
+            variant="accent"
+            title={showGenerator ? "Close" : "Generate concepts"}
+            onPress={() => setShowGenerator((v) => !v)}
+          />
+        )}
+      </View>
+
+      {isDesigner && activeJobId && (
+        <Card>
+          <H>Generating elevation concepts…</H>
+          <Muted style={{ marginVertical: 6 }}>
+            Status: {jobStream.job?.status ?? "queued"} ({Math.round((jobStream.job?.progress ?? 0) * 100)}%)
+          </Muted>
+          <ProgressBar value={jobStream.job?.progress ?? 0.1} />
+        </Card>
+      )}
+
+      {isDesigner && showGenerator && !activeJobId && (
+        <Card>
+          <H style={{ marginBottom: 6 }}>Generate elevation concepts</H>
+          <Muted style={{ marginBottom: 10 }}>Pick one or more architectural styles and a target finish tier.</Muted>
+          <Text style={s.label}>Architectural styles</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 8 }}>
+            {(styles.length > 0 ? styles : [{ key: "modern", label: "Modern" }, { key: "contemporary", label: "Contemporary" }, { key: "minimalist", label: "Minimalist" }, { key: "tropical", label: "Tropical" }]).map((st) => (
+              <Chip key={st.key} label={st.label} selected={selectedStyles.includes(st.key)} onPress={() => toggleStyle(st.key)} />
+            ))}
+          </View>
+          <Text style={s.label}>How many concepts</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 8 }}>
+            {[1, 3, 6].map((n) => (
+              <Chip key={n} label={`${n} concept${n === 1 ? "" : "s"}`} selected={genCount === n} onPress={() => setGenCount(n)} />
+            ))}
+          </View>
+          <Text style={s.label}>Budget tier</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 8 }}>
+            {BUDGETS.map((b) => (
+              <Chip key={b.key} label={b.label} selected={genBudget === b.key} onPress={() => setGenBudget(b.key)} />
+            ))}
+          </View>
+          <Field
+            label="Styling preferences (optional)"
+            value={genNotes}
+            onChangeText={setGenNotes}
+            placeholder="e.g. warm teak louvers, glass balcony railings, soft dusk lighting"
+          />
+          <Button
+            title={`Generate ${genCount} concept${genCount === 1 ? "" : "s"}`}
+            variant="accent"
+            loading={busy === "generate"}
+            onPress={startGeneration}
+          />
+        </Card>
+      )}
+
       {elevations.length === 0 ? (
-        <Notice>{isDesigner ? "No designs yet. Generate concepts on the web app after confirming the structure." : "Your designer hasn't shared any design options yet."}</Notice>
+        <Notice>
+          {isDesigner
+            ? canGenerate
+              ? "No designs yet. Tap Generate concepts above to create elevation options."
+              : "No designs yet. Review & confirm the building structure above before generating concepts."
+            : "Your designer hasn't shared any design options yet."}
+        </Notice>
       ) : elevations.map((e) => <DesignCard key={e.id} e={e} headers={headers} />)}
       <Muted style={{ textAlign: "center", marginTop: 8 }}>Concept designs for visualisation — not construction documents.</Muted>
     </ScrollView>

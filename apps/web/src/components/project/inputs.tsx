@@ -1,6 +1,6 @@
 "use client";
 
-import { formatBytes, timeAgo, type BuildingInput, type DimensionUnit, type InputKind } from "@aes/shared";
+import { formatBytes, timeAgo, type BuildingInput, type DimensionUnit, type InputKind, type StructureGeometry } from "@aes/shared";
 import { AlertTriangle, Box, CheckCircle2, Download, Eye, FileImage, FileText, Loader2, RefreshCw, Ruler, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -145,12 +145,14 @@ export function InputsStudio() {
   const { project, reload: reloadProject, canEdit } = useProject();
   const toast = useToast();
   const inputs = useAsync(() => (canEdit ? api.uploads.list(project.id) : Promise.resolve([])), [project.id, canEdit]);
+  const structure = useAsync(() => api.structures.get(project.id), [project.id]);
   const [views, setViews] = useState<Record<InputKind, string>>({ floor_plan: "ground_floor", photo: "front", model3d: "full_model" });
   const [frontEdge, setFrontEdge] = useState("bottom");
   const [pageNumber, setPageNumber] = useState(1);
   const [pending, setPending] = useState<Pending[]>([]);
   const [preview, setPreview] = useState<{ input: BuildingInput; overlay: boolean } | null>(null);
   const [workbench, setWorkbench] = useState<{ input: BuildingInput; mode: "calibrate" | "footprint" | "openings" } | null>(null);
+  const [workbenchGeom, setWorkbenchGeom] = useState<StructureGeometry | null>(null);
   const [toDelete, setToDelete] = useState<BuildingInput | null>(null);
   const [dimModalOpen, setDimModalOpen] = useState(false);
   const [dimUnit, setDimUnit] = useState<DimensionUnit>("m");
@@ -158,6 +160,11 @@ export function InputsStudio() {
   const [dimD, setDimD] = useState(project.building_depth ? String(project.building_depth) : "");
   const [dimBusy, setDimBusy] = useState(false);
 
+  function openWorkbench(input: BuildingInput, mode: "calibrate" | "footprint" | "openings") {
+    const curGeom = structure.data?.current?.geometry;
+    setWorkbenchGeom(curGeom ? structuredClone(curGeom) : null);
+    setWorkbench({ input, mode });
+  }
   const analysing = inputs.data?.some((i) => i.status === "uploaded" || i.status === "analyzing");
   useInterval(() => void inputs.reload(), 2000, !!analysing);
 
@@ -242,7 +249,7 @@ export function InputsStudio() {
           Missing {missingPrompts.join(", ")}. Upload missing views, calibrate a floor plan, or enter measured dimensions on the{" "}
           <Link href={`/projects/${project.id}/structure`} className="font-medium text-bronze underline">structure verification screen</Link>.
           <div className="mt-2 flex flex-wrap gap-2">
-            {firstPlan && <Button size="sm" variant="secondary" onClick={() => setWorkbench({ input: firstPlan, mode: "calibrate" })}>Calibrate Floor Plan</Button>}
+            {firstPlan && <Button size="sm" variant="secondary" onClick={() => openWorkbench(firstPlan, "calibrate")}>Calibrate Floor Plan</Button>}
             <Button size="sm" variant="secondary" onClick={() => setDimModalOpen(true)}>Enter dimensions</Button>
           </div>
         </Notice>
@@ -267,13 +274,13 @@ export function InputsStudio() {
           <Card key={spec.kind}>
             <div className="mb-3 flex items-center gap-2"><spec.icon className="size-4 text-bronze" /><h2 className="text-[15px] font-semibold">{spec.title}</h2></div>
             <p className="mb-3 text-[13px] text-charcoal-500">{spec.description}</p>
-            <div className="mb-3 grid gap-2">
-              <Select aria-label={`${spec.title} view`} value={views[spec.kind]} onChange={(e) => setViews({ ...views, [spec.kind]: e.target.value })}>
+            <div className="mb-3 grid min-w-0 grid-cols-1 gap-2">
+              <Select aria-label={`${spec.title} view`} value={views[spec.kind]} onChange={(e) => setViews({ ...views, [spec.kind]: e.target.value })} className="min-w-0 pl-2.5 pr-7 text-[13px]">
                 {spec.views.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
               </Select>
               {spec.kind === "floor_plan" && (
                 <>
-                  <Select aria-label="Which edge of the drawing is the street front" value={frontEdge} onChange={(e) => setFrontEdge(e.target.value)}>
+                  <Select aria-label="Which edge of the drawing is the street front" value={frontEdge} onChange={(e) => setFrontEdge(e.target.value)} className="min-w-0 pl-2.5 pr-7 text-[13px]">
                     <option value="bottom">Front facade at bottom of drawing</option>
                     <option value="top">Front facade at top</option>
                     <option value="left">Front facade on left</option>
@@ -366,7 +373,7 @@ export function InputsStudio() {
                             )}
                           </div>
                         )}
-                        <AnalysisDetails input={i} onOpenWorkbench={(m) => setWorkbench({ input: i, mode: m })} />
+                        <AnalysisDetails input={i} onOpenWorkbench={(m) => openWorkbench(i, m)} />
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         {(i.file_format === "jpg" || i.file_format === "png" || i.file_format === "pdf") && i.kind !== "model3d" && (
@@ -396,19 +403,40 @@ export function InputsStudio() {
         </>
       )}
 
-      <Modal open={!!workbench} onClose={() => setWorkbench(null)} size="xl" title={`Floor plan workbench — ${workbench?.input.original_filename ?? ""}`}
-        description="Calibrate real-world scale, refine the detected footprint polygon, or inspect opening markers.">
+      <Modal open={!!workbench} onClose={() => { setWorkbench(null); setWorkbenchGeom(null); }} size="xl" title={`Floor plan workbench — ${workbench?.input.original_filename ?? ""}`}
+        description={workbench?.mode === "calibrate" || !workbenchGeom
+          ? "Calibrate real-world scale using two points or verified drawing scale."
+          : "Calibrate real-world scale, refine the detected footprint polygon, or inspect opening markers."}>
         {workbench && (
-          <FloorplanWorkbench
-            key={`${workbench.input.id}-${workbench.mode}`}
-            input={workbench.input}
-            initialMode={workbench.mode}
-            onUpdated={(updated) => {
-              if (updated) setWorkbench((prev) => (prev ? { ...prev, input: updated } : null));
-              void inputs.reload();
-              void reloadProject();
-            }}
-          />
+          <div className="space-y-3">
+            {workbench.mode !== "calibrate" && !workbenchGeom && (
+              <Notice tone="info" title="Calibrate scale here or open Structure Review">
+                Create an initial structure on the{" "}
+                <Link href={`/projects/${project.id}/structure`} className="font-medium text-bronze underline">Structure Review</Link>{" "}
+                screen to edit footprint walls and openings, or calibrate the floor plan scale below first.
+              </Notice>
+            )}
+            <FloorplanWorkbench
+              key={`${workbench.input.id}-${workbench.mode}-${workbenchGeom ? "geom" : "cal"}`}
+              input={workbench.input}
+              geometry={workbenchGeom ?? undefined}
+              initialMode={workbench.mode}
+              calibrateOnly={workbench.mode === "calibrate" || !workbenchGeom}
+              onGeometryChange={workbench.mode !== "calibrate" && workbenchGeom ? (next) => setWorkbenchGeom(next) : undefined}
+              onSaveChanges={workbench.mode !== "calibrate" && workbenchGeom ? async () => {
+                await api.structures.save(project.id, workbenchGeom, false, "Updated from Building Inputs");
+                toast.success("Structure geometry saved");
+                await structure.reload();
+                void reloadProject();
+              } : undefined}
+              onUpdated={(updated) => {
+                if (updated) setWorkbench((prev) => (prev ? { ...prev, input: updated } : null));
+                void inputs.reload();
+                void structure.reload();
+                void reloadProject();
+              }}
+            />
+          </div>
         )}
       </Modal>
 
@@ -461,7 +489,7 @@ export function InputsStudio() {
             void reloadProject();
           } catch (e) { toast.error(errorMessage(e)); }
         }} />
-      <p className="text-xs text-charcoal-300">Files are stored privately and are only accessible to you. Customers never see uploaded source files. <Link className="underline" href="/support">Questions?</Link></p>
+      <p className="text-xs text-charcoal-500">Files are stored privately and are only accessible to you. Customers never see uploaded source files. <Link className="underline" href="/support">Questions?</Link></p>
     </div>
   );
 }

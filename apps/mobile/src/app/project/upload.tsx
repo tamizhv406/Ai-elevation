@@ -4,7 +4,8 @@ import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
-import { Button, Card, Chip, H, Muted, Notice, ProgressBar, s } from "@/components/ui";
+import { ImportedModelViewer } from "@/components/imported-model-viewer";
+import { Button, Card, Chip, Field, H, Muted, Notice, ProgressBar, s } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { uploadInput, type LocalFile } from "@/lib/media";
 import { colors } from "@/lib/theme";
@@ -25,15 +26,28 @@ export default function Upload() {
   const spec = KINDS.find((k) => k.kind === kind)!;
   const [view, setView] = useState(spec.views[0][0]);
   const [file, setFile] = useState<LocalFile | null>(null);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [pageText, setPageText] = useState("1");
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const fileExt = file?.name.split(".").pop()?.toLowerCase() ?? "";
+  const isPdfPlan = kind === "floor_plan" && fileExt === "pdf";
 
   function accept(f: LocalFile) {
     const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
     if (!spec.exts.includes(ext)) return setError(`Unsupported file type for ${spec.label.toLowerCase()}. Allowed: ${spec.exts.join(", ")}`);
     if (f.size && f.size > spec.maxMb * 1024 * 1024) return setError(`File is larger than ${spec.maxMb} MB`);
     setError(null);
+    setPageNumber(1);
+    setPageText("1");
     setFile({ ...f, type: MIME[ext] ?? f.type });
+  }
+
+  function updatePage(next: number) {
+    const clamped = Math.max(1, Math.min(200, Math.floor(next)));
+    setPageNumber(clamped);
+    setPageText(String(clamped));
   }
 
   async function fromCamera(camera: boolean) {
@@ -58,8 +72,12 @@ export default function Upload() {
     setProgress(0);
     setError(null);
     try {
-      await uploadInput(id, file, kind, view, setProgress);
-      Alert.alert("Uploaded", "The file is being analysed. Results appear on the project screen.");
+      const uploaded = await uploadInput(id, file, kind, view, setProgress, "bottom", isPdfPlan ? pageNumber : 1);
+      const totalPages = uploaded.floor_plan?.total_pages ?? 1;
+      const msg = totalPages > 1
+        ? `Page ${pageNumber} of ${totalPages} was uploaded and queued for analysis.`
+        : "The file is being analysed. Results appear on the project screen.";
+      Alert.alert("Uploaded", msg);
       router.back();
     } catch (e) {
       setError(errorMessage(e));
@@ -73,7 +91,7 @@ export default function Upload() {
       <Card>
         <H>What are you uploading?</H>
         <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 10 }}>
-          {KINDS.map((k) => <Chip key={k.kind} label={k.label} selected={kind === k.kind} onPress={() => { setKind(k.kind); setView(k.views[0][0]); setFile(null); setError(null); }} />)}
+          {KINDS.map((k) => <Chip key={k.kind} label={k.label} selected={kind === k.kind} onPress={() => { setKind(k.kind); setView(k.views[0][0]); setFile(null); setError(null); setPageNumber(1); setPageText("1"); }} />)}
         </View>
         <Muted style={{ marginTop: 4, marginBottom: 6 }}>{kind === "photo" ? "Which side of the building?" : kind === "floor_plan" ? "Which level?" : "What does the model contain?"}</Muted>
         <View style={{ flexDirection: "row", flexWrap: "wrap" }}>{spec.views.map(([v, l]) => <Chip key={v} label={l} selected={view === v} onPress={() => setView(v)} />)}</View>
@@ -90,6 +108,37 @@ export default function Upload() {
           </View>
         )}
       </Card>
+      {isPdfPlan && (
+        <Card>
+          <H>PDF page number</H>
+          <Muted style={{ marginTop: 4, marginBottom: 10 }}>
+            Multi-page PDF blueprints can have one floor per page. Choose which page to extract for this level.
+          </Muted>
+          <View style={[s.row, { gap: 10 }]}>
+            <Button small variant="secondary" title="−" disabled={pageNumber <= 1} onPress={() => updatePage(pageNumber - 1)} />
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Page"
+                value={pageText}
+                keyboardType="number-pad"
+                onChangeText={(txt) => {
+                  setPageText(txt);
+                  const n = Number.parseInt(txt, 10);
+                  if (Number.isFinite(n) && n >= 1) setPageNumber(Math.min(200, n));
+                }}
+                onBlur={() => setPageText(String(pageNumber))}
+              />
+            </View>
+            <Button small variant="secondary" title="+" onPress={() => updatePage(pageNumber + 1)} />
+          </View>
+        </Card>
+      )}
+      {kind === "model3d" && file && fileExt && (
+        <Card>
+          <H style={{ marginBottom: 8 }}>3D model preview</H>
+          <ImportedModelViewer localUri={file.uri} format={fileExt} height={240} />
+        </Card>
+      )}
       {error && <Notice tone="danger">{error}</Notice>}
       {kind === "photo" && <Notice>Photos give proportions and opening positions. Exact sizes need a known dimension (the building front width on the project).</Notice>}
       {progress !== null && <View style={{ marginBottom: 12 }}><ProgressBar value={progress} /><Muted style={{ marginTop: 4 }}>Uploading… {Math.round(progress * 100)}%</Muted></View>}

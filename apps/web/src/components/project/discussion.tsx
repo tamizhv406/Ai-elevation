@@ -60,7 +60,7 @@ export function ProjectActivity() {
         {data.map((a) => (
           <li key={a.id} className="flex items-start justify-between gap-4 px-5 py-3 text-sm">
             <p><b className="font-medium">{a.actor_name}</b> {describeAction(a.action)}{typeof a.details?.summary === "string" ? ` — “${a.details.summary}”` : ""}</p>
-            <span className="shrink-0 text-xs text-charcoal-300">{formatDateTime(a.created_at)}</span>
+            <span className="shrink-0 text-xs text-charcoal-500">{formatDateTime(a.created_at)}</span>
           </li>
         ))}
       </ol>

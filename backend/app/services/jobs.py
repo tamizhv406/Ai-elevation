@@ -6,16 +6,18 @@ API can run an inline worker thread (RUN_INLINE_WORKER=true).
 """
 from __future__ import annotations
 
+import json
 import logging
 import traceback
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.db.base import utcnow
 from app.models import (
+    AuthToken,
     BuildingInput,
     BuildingPhotograph,
     BuildingStructure,
@@ -37,7 +39,7 @@ from app.services.analysis.model3d import analyze_model
 from app.services.analysis.photo import analyze_photo
 from app.services.elevation_engine import STYLES, design_fingerprint, generate_batch, verify_design
 from app.services.image_provider import ProviderError, ProviderUnavailable, build_prompt, render_concept
-from app.services.storage import get_storage
+from app.services.storage import LocalStorage, get_storage
 
 log = logging.getLogger("app.jobs")
 MAX_ATTEMPTS = 3
@@ -75,6 +77,105 @@ def requeue_stale(db: Session) -> int:
             j.status = "queued"
     db.commit()
     return len(stale)
+
+
+def purge_expired_tokens(db: Session, *, now: datetime | None = None) -> int:
+    """Delete expired AuthToken rows to prevent unbounded table growth."""
+    cutoff = now or utcnow()
+    res = db.execute(delete(AuthToken).where(AuthToken.expires_at < cutoff))
+    db.commit()
+    return int(res.rowcount or 0)
+
+
+def purge_orphaned_blobs(
+    db: Session,
+    *,
+    storage: LocalStorage | None = None,
+    soft_delete_grace: timedelta = timedelta(days=7),
+    min_age_seconds: float = 300.0,
+    now: datetime | None = None,
+) -> int:
+    """Delete storage files not referenced by any active (or within-grace soft-deleted) DB record."""
+    target_storage = storage or get_storage()
+    current_time = now or utcnow()
+    grace_cutoff = current_time - soft_delete_grace
+
+    def _keep(deleted_at: datetime | None) -> bool:
+        return deleted_at is None or deleted_at >= grace_cutoff
+
+    referenced: set[str] = set()
+
+    input_rows = db.execute(
+        select(BuildingInput.storage_key, BuildingInput.analysis, BuildingInput.deleted_at, Project.deleted_at)
+        .join(Project, Project.id == BuildingInput.project_id)
+    ).all()
+    for storage_key, analysis, inp_deleted, proj_deleted in input_rows:
+        if _keep(inp_deleted) and _keep(proj_deleted):
+            if storage_key:
+                referenced.add(storage_key)
+            if isinstance(analysis, dict):
+                overlay_key = analysis.get("overlay_key")
+                if isinstance(overlay_key, str) and overlay_key:
+                    referenced.add(overlay_key)
+
+    version_rows = db.execute(
+        select(ElevationVersion.snapshot_key, ElevationVersion.concept_image_key, Elevation.deleted_at, Project.deleted_at)
+        .join(Elevation, Elevation.id == ElevationVersion.elevation_id)
+        .join(Project, Project.id == Elevation.project_id)
+    ).all()
+    for snapshot_key, concept_key, el_deleted, proj_deleted in version_rows:
+        if _keep(el_deleted) and _keep(proj_deleted):
+            if snapshot_key:
+                referenced.add(snapshot_key)
+            if concept_key:
+                referenced.add(concept_key)
+
+    elevation_rows = db.execute(
+        select(Elevation.project_id, Elevation.id, Elevation.deleted_at, Project.deleted_at)
+        .join(Project, Project.id == Elevation.project_id)
+    ).all()
+    for project_id, elevation_id, el_deleted, proj_deleted in elevation_rows:
+        if not (_keep(el_deleted) and _keep(proj_deleted)):
+            continue
+        manifest_key = f"projects/{project_id}/photoreal/{elevation_id}/manifest.json"
+        if not target_storage.exists(manifest_key):
+            continue
+        referenced.add(manifest_key)
+        try:
+            items = json.loads(target_storage.read_bytes(manifest_key).decode("utf-8"))
+        except Exception:  # noqa: BLE001
+            items = []
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict) and isinstance(item.get("id"), str):
+                    rid = item["id"]
+                    base = f"projects/{project_id}/photoreal/{elevation_id}/{rid}"
+                    referenced.add(f"{base}_source.png")
+                    referenced.add(f"{base}_photoreal.png")
+                    referenced.add(f"{base}_depth.png")
+                    referenced.add(f"{base}_normal.png")
+
+    return target_storage.purge_unreferenced(
+        referenced,
+        min_age_seconds=min_age_seconds,
+        now=current_time.timestamp(),
+    )
+
+
+def run_maintenance(
+    db: Session,
+    *,
+    soft_delete_grace: timedelta = timedelta(days=7),
+    min_age_seconds: float = 300.0,
+) -> dict[str, int]:
+    """Run periodic token and storage maintenance."""
+    expired_tokens = purge_expired_tokens(db)
+    purged_blobs = purge_orphaned_blobs(
+        db,
+        soft_delete_grace=soft_delete_grace,
+        min_age_seconds=min_age_seconds,
+    )
+    return {"expired_tokens": expired_tokens, "purged_blobs": purged_blobs}
 
 
 def run_job(db: Session, job: GenerationJob) -> None:

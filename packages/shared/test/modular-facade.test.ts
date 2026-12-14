@@ -79,7 +79,12 @@ describe("Modular Facade Layer & Roof/Parapet Studio (R2.5)", () => {
     const scene = buildScene(g, design);
     const finParts = scene.parts.filter((p): p is BoxPart => p.elementId === "fins_1" && p.kind === "box");
     expect(finParts.length).toBeGreaterThanOrEqual(7); // 1.2 / 0.2 + 1 = 7 fins (+ top/bottom rails)
-    expect(finParts.some((p) => p.rotationY && Math.abs(p.rotationY - Math.PI / 6) < 0.01)).toBe(true);
+    const finBlades = finParts.filter((p) => p.material === "metal_bronze_anodised");
+    const finRails = finParts.filter((p) => p.material === base.zones.trim);
+    expect(finBlades.length).toBe(6);
+    expect(finRails.length).toBe(2);
+    expect(finBlades.every((p) => p.rotationY && Math.abs(p.rotationY - Math.PI / 6) < 0.01)).toBe(true);
+    expect(finRails.every((p) => (p.rotationY ?? 0) === 0)).toBe(true);
 
     const jaaliParts = scene.parts.filter((p) => p.elementId === "jaali_1");
     expect(jaaliParts.length).toBeGreaterThan(10);
@@ -163,6 +168,8 @@ describe("Modular Facade Layer & Roof/Parapet Studio (R2.5)", () => {
       });
       const parapets = pScene.parts.filter((p) => p.role === "parapet" && p.category === "decoration");
       expect(parapets.length).toBeGreaterThanOrEqual(4);
+      expect(parapets.some((p) => p.zone === "trim" && p.material === "stone_travertine")).toBe(true);
+      expect(parapets.some((p) => p.zone === "trim" && p.material !== "stone_travertine")).toBe(false);
       if (style === "glass_railing") {
         expect(parapets.some((p) => p.zone === "glass")).toBe(true);
       }

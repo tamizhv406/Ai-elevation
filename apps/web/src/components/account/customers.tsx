@@ -32,7 +32,7 @@ export function CustomersList() {
       <PageHeader title="Customers" description="House owners you design for. Invite them to the customer portal to review and approve designs."
         actions={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New customer</Button>} />
       <div className="relative mb-4 max-w-sm">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-300" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-500" />
         <Input aria-label="Search customers" placeholder="Search by name, email or phone" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="pl-9" />
       </div>
       {list.error ? <ErrorState error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Skeleton className="h-64" /> : !list.data?.items.length ? (
@@ -112,7 +112,7 @@ export function CustomerDetail() {
                 {decisions.map((d) => (
                   <li key={d.id} className="flex items-start justify-between gap-3 py-3">
                     <div><p><Badge tone={d.decision === "approved" ? "success" : "danger"}>{d.decision === "approved" ? "Approved" : "Rejected"}</Badge> <span className="ml-1">{d.elevation_name ?? "design"}</span></p>{d.note && <p className="mt-1 text-charcoal-500">“{d.note}”</p>}</div>
-                    <span className="shrink-0 text-xs text-charcoal-300">{formatDate(d.created_at)}</span>
+                    <span className="shrink-0 text-xs text-charcoal-500">{formatDate(d.created_at)}</span>
                   </li>
                 ))}
               </ul>

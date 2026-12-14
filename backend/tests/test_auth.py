@@ -133,10 +133,11 @@ def test_health_and_cookie_attributes_and_idempotent_seed(client, db):
 
     from sqlalchemy import func, select
 
-    from app.models import Material, User
+    from app.models import Elevation, Material, Project, User
     from app.seed import seed_demo, seed_reference
 
     seed_reference(db)
+    seed_demo(db)
     seed_demo(db)
     assert db.scalar(select(func.count()).select_from(Material)) == 50
     demo_count = db.scalar(
@@ -145,3 +146,14 @@ def test_health_and_cookie_attributes_and_idempotent_seed(client, db):
         )
     )
     assert demo_count == 3
+    designer = db.scalar(select(User).where(User.email == "designer@demo.example.com"))
+    chennai = db.scalar(
+        select(Project).where(Project.designer_id == designer.id, Project.name == "Suresh 2-BHK Modern Villa — Chennai")
+    )
+    kochi = db.scalar(
+        select(Project).where(Project.designer_id == designer.id, Project.name == "Kochi Tropical Duplex — G+1")
+    )
+    assert chennai is not None and chennai.structure is not None and chennai.structure.current_version.status == "confirmed"
+    assert kochi is not None and kochi.structure is not None and kochi.structure.current_version.status == "confirmed"
+    assert db.scalar(select(func.count()).select_from(Elevation).where(Elevation.project_id == chennai.id)) == 6
+    assert db.scalar(select(func.count()).select_from(Elevation).where(Elevation.project_id == kochi.id)) == 3

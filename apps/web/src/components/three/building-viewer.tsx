@@ -10,6 +10,7 @@ import {
   facadeLength,
   kelvinToHex,
   neutralDesign,
+  resolveSiteBounds,
   wallHeight,
   worldPointToFacadeCoords,
   type DesignElement,
@@ -20,18 +21,25 @@ import {
   type HomeScene,
   type Material,
   type ResizeHandle,
+  type SiteBounds,
   type SnapGuideLine,
   type StructureGeometry,
 } from "@aes/shared";
 import { Line, OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-three/drei";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { SSAOPass } from "three/examples/jsm/postprocessing/SSAOPass.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { ElevationFacadePreview2D } from "@/components/elevation/facade-preview-2d";
 import { useLatest } from "@/lib/hooks";
 import { exportThreeSceneToGlb, type GlbExportResult } from "./glb-exporter";
 import { buildDecorationSubgroup, buildStructureSubgroup, lookup } from "./scene-builder";
-import { cameraPose, CanvasErrorBoundary, Dimension, type ViewPreset } from "./viewer-shared";
+import { cameraPose, CanvasErrorBoundary, Dimension, TextLabel, type ViewPreset } from "./viewer-shared";
 
 export type { ViewPreset };
 
@@ -105,10 +113,17 @@ export interface GizmoHudState {
   warning?: string;
 }
 
+export interface ConditioningMapsCapture {
+  snapshotDataUrl: string;
+  depthImageBase64: string | null;
+  normalImageBase64: string | null;
+}
+
 export interface ViewerHandle {
   setView: (v: ViewPreset) => void;
   reset: () => void;
   capture: (scale?: number) => Promise<Blob>;
+  captureConditioningMaps: () => Promise<ConditioningMapsCapture>;
   exportGlb: (homeScene?: HomeScene, filename?: string) => Promise<GlbExportResult>;
   raycastFacade: (clientX: number, clientY: number) => FacadeHitCoords | null;
 }
@@ -116,6 +131,8 @@ export interface ViewerHandle {
 export interface ViewerProps {
   /** Called once the scene has rendered and capture() can be used, and with false when it unmounts. */
   onReadyChange?: (ready: boolean) => void;
+  /** Called when WebGL fails to initialize and the 2D fallback view is shown. */
+  onFallbackChange?: (fallback: boolean) => void;
   geometry: StructureGeometry;
   design: ElevationDesign;
   materials: Material[];
@@ -127,6 +144,8 @@ export interface ViewerProps {
   explodeFloors?: number;
   showStructural?: boolean;
   hiddenFloors?: number[];
+  enablePmrem?: boolean;
+  enableSsao?: boolean;
   selectedElementId?: string | null;
   onSelectElement?: (id: string | null) => void;
   enableZonePicking?: boolean;
@@ -762,6 +781,195 @@ function SelectionGizmo3D({
   );
 }
 
+function isSoftwareWebGL(gl: THREE.WebGLRenderer): boolean {
+  try {
+    const ctx = gl.getContext();
+    const dbg = ctx.getExtension("WEBGL_debug_renderer_info");
+    const renderer = String(
+      dbg ? ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER) ?? "",
+    );
+    return /swiftshader|llvmpipe|softpipe|mesa offscreen|software/i.test(renderer);
+  } catch {
+    return false;
+  }
+}
+
+function PmremEnvironment({ enabled, night }: { enabled: boolean; night: boolean }) {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    if (!enabled) {
+      scene.environment = null;
+      return;
+    }
+    let pmrem: THREE.PMREMGenerator | null = null;
+    let envScene: RoomEnvironment | null = null;
+    let rt: THREE.WebGLRenderTarget | null = null;
+    try {
+      pmrem = new THREE.PMREMGenerator(gl);
+      pmrem.compileEquirectangularShader();
+      envScene = new RoomEnvironment();
+      rt = pmrem.fromScene(envScene, 0.04);
+      scene.environment = rt.texture;
+      scene.environmentIntensity = night ? 0.28 : 0.6;
+    } catch {
+      scene.environment = null;
+    }
+    return () => {
+      if (scene.environment === rt?.texture) {
+        scene.environment = null;
+      }
+      rt?.dispose();
+      envScene?.dispose();
+      pmrem?.dispose();
+    };
+  }, [enabled, night, gl, scene]);
+  return null;
+}
+
+function SsaoPostProcessor({ onUnsupported }: { onUnsupported?: () => void }) {
+  const { gl, scene, camera, size } = useThree();
+  const composerRef = useRef<EffectComposer | null>(null);
+  const ssaoRef = useRef<SSAOPass | null>(null);
+
+  useEffect(() => {
+    if (isSoftwareWebGL(gl)) {
+      onUnsupported?.();
+      return;
+    }
+    let composer: EffectComposer | null = null;
+    let ssaoPass: SSAOPass | null = null;
+    let renderPass: RenderPass | null = null;
+    let outputPass: OutputPass | null = null;
+    try {
+      const w = Math.max(1, size.width);
+      const h = Math.max(1, size.height);
+      composer = new EffectComposer(gl);
+      renderPass = new RenderPass(scene, camera);
+      ssaoPass = new SSAOPass(scene, camera, w, h);
+      ssaoPass.kernelRadius = 0.65;
+      ssaoPass.minDistance = 0.002;
+      ssaoPass.maxDistance = 0.14;
+      ssaoPass.output = SSAOPass.OUTPUT.Default;
+      outputPass = new OutputPass();
+      composer.addPass(renderPass);
+      composer.addPass(ssaoPass);
+      composer.addPass(outputPass);
+      composerRef.current = composer;
+      ssaoRef.current = ssaoPass;
+    } catch {
+      composer?.dispose();
+      composerRef.current = null;
+      ssaoRef.current = null;
+      onUnsupported?.();
+    }
+    return () => {
+      composerRef.current = null;
+      ssaoRef.current = null;
+      ssaoPass?.dispose();
+      outputPass?.dispose();
+      composer?.dispose();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gl, scene, camera]);
+
+  useEffect(() => {
+    if (!composerRef.current) return;
+    const w = Math.max(1, size.width);
+    const h = Math.max(1, size.height);
+    composerRef.current.setPixelRatio(gl.getPixelRatio());
+    composerRef.current.setSize(w, h);
+    ssaoRef.current?.setSize(w, h);
+  }, [gl, size.width, size.height]);
+
+  useFrame(() => {
+    const composer = composerRef.current;
+    if (!composer) {
+      gl.render(scene, camera);
+      return;
+    }
+    try {
+      composer.render();
+    } catch {
+      gl.render(scene, camera);
+    }
+  }, 1);
+
+  return null;
+}
+
+function SitePlotOverlay({
+  site,
+  buildingW,
+  buildingD,
+  night,
+}: {
+  site: SiteBounds;
+  buildingW: number;
+  buildingD: number;
+  night: boolean;
+}) {
+  const sw = site.siteWidth / 2;
+  const sd = site.siteDepth / 2;
+  const bw = buildingW / 2;
+  const bd = buildingD / 2;
+  const lineColor = night ? "#d9a86c" : "#8B5A2B";
+  const setbackColor = night ? "#60a5fa" : "#2563EB";
+  const yB = 0.025;
+  const yS = 0.03;
+
+  const perimeter = useMemo<[number, number, number][]>(
+    () => [
+      [-sw, yB, sd],
+      [sw, yB, sd],
+      [sw, yB, -sd],
+      [-sw, yB, -sd],
+      [-sw, yB, sd],
+    ],
+    [sw, sd],
+  );
+
+  return (
+    <group name="SitePlotOverlay" userData={{ helper: true, category: "site", site }}>
+      <mesh rotation-x={-Math.PI / 2} position={[0, -0.002, 0]} receiveShadow userData={{ helper: true }}>
+        <planeGeometry args={[site.siteWidth, site.siteDepth]} />
+        <meshStandardMaterial
+          color={night ? "#202a38" : "#dfd9cc"}
+          roughness={0.95}
+          transparent
+          opacity={0.35}
+          depthWrite={false}
+        />
+      </mesh>
+      <Line points={perimeter} color={lineColor} lineWidth={1.8} dashed dashSize={0.35} gapSize={0.18} />
+      <TextLabel position={[-sw + 1.5, 0.25, sd + 0.35]} text={`Plot ${site.siteWidth.toFixed(1)} × ${site.siteDepth.toFixed(1)} m`} height={0.36} />
+      {site.frontSetback > 0.05 && (
+        <>
+          <Line points={[[0, yS, bd], [0, yS, sd]]} color={setbackColor} lineWidth={1.4} dashed dashSize={0.2} gapSize={0.12} />
+          <TextLabel position={[0, 0.22, (bd + sd) / 2]} text={`Front ${site.frontSetback.toFixed(2)} m`} height={0.32} />
+        </>
+      )}
+      {site.rearSetback > 0.05 && (
+        <>
+          <Line points={[[0, yS, -bd], [0, yS, -sd]]} color={setbackColor} lineWidth={1.4} dashed dashSize={0.2} gapSize={0.12} />
+          <TextLabel position={[0, 0.22, -(bd + sd) / 2]} text={`Rear ${site.rearSetback.toFixed(2)} m`} height={0.32} />
+        </>
+      )}
+      {site.leftSetback > 0.05 && (
+        <>
+          <Line points={[[-bw, yS, 0], [-sw, yS, 0]]} color={setbackColor} lineWidth={1.4} dashed dashSize={0.2} gapSize={0.12} />
+          <TextLabel position={[-(bw + sw) / 2, 0.22, 0]} text={`Left ${site.leftSetback.toFixed(2)} m`} height={0.32} />
+        </>
+      )}
+      {site.rightSetback > 0.05 && (
+        <>
+          <Line points={[[bw, yS, 0], [sw, yS, 0]]} color={setbackColor} lineWidth={1.4} dashed dashSize={0.2} gapSize={0.12} />
+          <TextLabel position={[(bw + sw) / 2, 0.22, 0]} text={`Right ${site.rightSetback.toFixed(2)} m`} height={0.32} />
+        </>
+      )}
+    </group>
+  );
+}
+
 function Scene({
   props,
   handleRef,
@@ -825,6 +1033,7 @@ function Scene({
   }, [readyRef]);
 
   const hasRoofOverride = Boolean(design.roof_override);
+  const roofOverrideProfile = design.roof_override?.profile;
   const hasParapetConfig = Boolean(design.parapet_config);
   const terraceStyle = design.parapet_config?.terrace_railing_style;
   const terraceMat = design.parapet_config?.terrace_railing_material;
@@ -848,6 +1057,7 @@ function Scene({
     terraceStyle,
     terraceMat,
     hasRoofOverride,
+    roofOverrideProfile,
     hasParapetConfig,
     mats,
     wireframe,
@@ -942,6 +1152,9 @@ function Scene({
   }, [decoBuilt]);
   const bsize = useMemo(() => box.getSize(new THREE.Vector3()), [box]);
   const center = useMemo(() => box.getCenter(new THREE.Vector3()), [box]);
+  const bsizeRef = useLatest(bsize);
+  const centerRef = useLatest(center);
+  const interactiveRef = useLatest(props.interactive);
 
   const camAnimRef = useRef<{
     fromPos: THREE.Vector3;
@@ -953,45 +1166,55 @@ function Scene({
   } | null>(null);
   const firstCameraSync = useRef(true);
 
-  const applyViewImmediate = (v: ViewPreset) => {
-    const pose = cameraPose(v, bsize, center);
-    camAnimRef.current = null;
-    camera.position.copy(pose.position);
-    camera.up.set(0, 1, 0);
-    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
-      const oc = camera as THREE.OrthographicCamera;
-      const span = Math.max(bsize.x, bsize.y, bsize.z) * 1.35 + 2;
-      oc.zoom = Math.min(viewport.width, viewport.height) / span;
-      oc.updateProjectionMatrix();
-    }
-    controls.current?.target.copy(pose.target);
-    camera.lookAt(pose.target);
-    controls.current?.update();
-  };
+  const applyViewImmediate = useCallback(
+    (v: ViewPreset) => {
+      const curSize = bsizeRef.current;
+      const curCenter = centerRef.current;
+      const pose = cameraPose(v, curSize, curCenter);
+      camAnimRef.current = null;
+      camera.position.copy(pose.position);
+      camera.up.set(0, 1, 0);
+      if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+        const oc = camera as THREE.OrthographicCamera;
+        const span = Math.max(curSize.x, curSize.y, curSize.z) * 1.35 + 2;
+        oc.zoom = Math.min(viewport.width, viewport.height) / span;
+        oc.updateProjectionMatrix();
+      }
+      controls.current?.target.copy(pose.target);
+      camera.lookAt(pose.target);
+      controls.current?.update();
+    },
+    [bsizeRef, centerRef, camera, viewport.width, viewport.height],
+  );
 
-  const applyView = (v: ViewPreset) => {
-    if (firstCameraSync.current || props.interactive === false) {
-      applyViewImmediate(v);
-      return;
-    }
-    const pose = cameraPose(v, bsize, center);
-    camera.up.set(0, 1, 0);
-    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
-      const oc = camera as THREE.OrthographicCamera;
-      const span = Math.max(bsize.x, bsize.y, bsize.z) * 1.35 + 2;
-      oc.zoom = Math.min(viewport.width, viewport.height) / span;
-      oc.updateProjectionMatrix();
-    }
-    const curTarget = controls.current?.target.clone() ?? center.clone();
-    camAnimRef.current = {
-      fromPos: camera.position.clone(),
-      toPos: pose.position.clone(),
-      fromTgt: curTarget,
-      toTgt: pose.target.clone(),
-      elapsed: 0,
-      duration: 0.35,
-    };
-  };
+  const applyView = useCallback(
+    (v: ViewPreset) => {
+      if (firstCameraSync.current || interactiveRef.current === false) {
+        applyViewImmediate(v);
+        return;
+      }
+      const curSize = bsizeRef.current;
+      const curCenter = centerRef.current;
+      const pose = cameraPose(v, curSize, curCenter);
+      camera.up.set(0, 1, 0);
+      if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+        const oc = camera as THREE.OrthographicCamera;
+        const span = Math.max(curSize.x, curSize.y, curSize.z) * 1.35 + 2;
+        oc.zoom = Math.min(viewport.width, viewport.height) / span;
+        oc.updateProjectionMatrix();
+      }
+      const curTarget = controls.current?.target.clone() ?? curCenter.clone();
+      camAnimRef.current = {
+        fromPos: camera.position.clone(),
+        toPos: pose.position.clone(),
+        fromTgt: curTarget,
+        toTgt: pose.target.clone(),
+        elapsed: 0,
+        duration: 0.35,
+      };
+    },
+    [applyViewImmediate, bsizeRef, centerRef, interactiveRef, camera, viewport.width, viewport.height],
+  );
 
   const selectedDesignElAny = useMemo(
     () => (selectedElementId ? design.elements.find((el) => el.id === selectedElementId) ?? null : null),
@@ -1084,7 +1307,7 @@ function Scene({
     }
     applyView(view);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, ortho, bsize.x, bsize.y, bsize.z]);
+  }, [view, ortho]);
 
   const geometryRef = useLatest(geometry);
   const designRef = useLatest(design);
@@ -1117,6 +1340,64 @@ function Scene({
         }
         if (!url.startsWith("data:image/png")) throw new Error("Could not capture the 3D view");
         return (await fetch(url)).blob();
+      };
+      const next = captureQueue.current.then(run, run);
+      captureQueue.current = next.catch(() => undefined);
+      return next;
+    },
+    captureConditioningMaps: () => {
+      const run = async (): Promise<ConditioningMapsCapture> => {
+        if (camAnimRef.current) {
+          camera.position.copy(camAnimRef.current.toPos);
+          controls.current?.target.copy(camAnimRef.current.toTgt);
+          controls.current?.update();
+          camAnimRef.current = null;
+        }
+        const prev = gl.getPixelRatio();
+        const prevBg = scene.background;
+        const prevOverride = scene.overrideMaterial;
+        const helpers: THREE.Object3D[] = [];
+        scene.traverse((o) => o.userData.helper && o.visible && helpers.push(o));
+        let snapshotDataUrl = "";
+        let normalImageBase64: string | null = null;
+        let depthImageBase64: string | null = null;
+        const normalMat = new THREE.MeshNormalMaterial();
+        const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking });
+        try {
+          helpers.forEach((h) => (h.visible = false));
+          gl.setPixelRatio(Math.min(2, window.devicePixelRatio));
+          gl.render(scene, camera);
+          snapshotDataUrl = gl.domElement.toDataURL("image/png");
+          if (!snapshotDataUrl.startsWith("data:image/png")) {
+            throw new Error("Could not capture the 3D view");
+          }
+          try {
+            scene.overrideMaterial = normalMat;
+            gl.render(scene, camera);
+            const nUrl = gl.domElement.toDataURL("image/png");
+            if (nUrl.startsWith("data:image/png")) normalImageBase64 = nUrl;
+          } catch {
+            normalImageBase64 = null;
+          }
+          try {
+            scene.overrideMaterial = depthMat;
+            scene.background = new THREE.Color("#ffffff");
+            gl.render(scene, camera);
+            const dUrl = gl.domElement.toDataURL("image/png");
+            if (dUrl.startsWith("data:image/png")) depthImageBase64 = dUrl;
+          } catch {
+            depthImageBase64 = null;
+          }
+        } finally {
+          scene.overrideMaterial = prevOverride;
+          scene.background = prevBg;
+          normalMat.dispose();
+          depthMat.dispose();
+          gl.setPixelRatio(prev);
+          helpers.forEach((h) => (h.visible = true));
+          gl.render(scene, camera);
+        }
+        return { snapshotDataUrl, depthImageBase64, normalImageBase64 };
       };
       const next = captureQueue.current.then(run, run);
       captureQueue.current = next.catch(() => undefined);
@@ -1202,10 +1483,17 @@ function Scene({
   );
   const controlsPaused = Boolean(dragPreview || gizmoDragging || props.interactive === false);
 
+  const siteBounds = useMemo(() => resolveSiteBounds(geometry), [geometry]);
+  const [ssaoUnsupported, setSsaoUnsupported] = useState(false);
+  const ssaoActive = Boolean(props.enableSsao && !ssaoUnsupported && props.interactive !== false);
+  const pmremActive = props.enablePmrem !== false;
+
   return (
     <>
       <color attach="background" args={[moodSpec.sky]} />
       <fog attach="fog" args={[moodSpec.sky, 55, 210]} />
+      <PmremEnvironment enabled={pmremActive} night={night} />
+      {ssaoActive && <SsaoPostProcessor onUnsupported={() => setSsaoUnsupported(true)} />}
       <hemisphereLight args={[moodSpec.hemiSky, moodSpec.hemiGround, night ? 0.34 : lighting.ambient]} />
       <directionalLight
         position={sun.toArray()}
@@ -1339,6 +1627,9 @@ function Scene({
           userData={{ helper: true }}
         />
       )}
+      {siteBounds && (
+        <SitePlotOverlay site={siteBounds} buildingW={geometry.width} buildingD={geometry.depth} night={night} />
+      )}
       {showDimensions && (
         <group userData={{ helper: true }}>
           <Dimension from={[-W, 0.02, D]} to={[W, 0.02, D]} label={`${geometry.width.toFixed(2)} m`} offset={[0, 0, 1.4]} />
@@ -1361,12 +1652,34 @@ function Scene({
   );
 }
 
+function FallbackBridge({
+  onFallbackChange,
+  onReadyChange,
+  children,
+}: {
+  onFallbackChange?: (fallback: boolean) => void;
+  onReadyChange?: (ready: boolean) => void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    onFallbackChange?.(true);
+    onReadyChange?.(false);
+    return () => onFallbackChange?.(false);
+  }, [onFallbackChange, onReadyChange]);
+  return <>{children}</>;
+}
+
 export const BuildingViewer = forwardRef<ViewerHandle, ViewerProps>(function BuildingViewer(props, ref) {
   const ortho = props.ortho ?? false;
   const [hoverTip, setHoverTip] = useState<HoverTip | null>(null);
   const [gizmoCursor, setGizmoCursor] = useState<string | null>(null);
   const [gizmoHud, setGizmoHud] = useState<GizmoHudState | null>(null);
   const [localMood, setLocalMood] = useState<LightingMood | null>(null);
+  const [localSsao, setLocalSsao] = useState<boolean>(() => Boolean(props.enableSsao));
+  const [webglUnavailable, setWebglUnavailable] = useState(
+    () => typeof window !== "undefined" && typeof WebGLRenderingContext === "undefined",
+  );
+  const [retryKey, setRetryKey] = useState(0);
   const handleDomRefs = useRef<Partial<Record<ResizeHandle, HTMLSpanElement | null>>>({});
   const toolbarHostRef = useRef<HTMLDivElement>(null);
 
@@ -1381,7 +1694,7 @@ export const BuildingViewer = forwardRef<ViewerHandle, ViewerProps>(function Bui
   }, [props.lighting, localMood]);
 
   const activeMood: LightingMood = effectiveLighting.mood ?? (effectiveLighting.night ? "dusk" : "daylight");
-  const showMoodBar = props.interactive !== false && props.showMoodBar !== false;
+  const showMoodBar = props.interactive !== false && props.showMoodBar !== false && !webglUnavailable;
 
   const chooseMood = (mood: LightingMood) => {
     const next = LIGHTING_MOODS[mood].state;
@@ -1392,34 +1705,96 @@ export const BuildingViewer = forwardRef<ViewerHandle, ViewerProps>(function Bui
     }
   };
 
+  const { onFallbackChange, onReadyChange } = props;
+  useEffect(() => {
+    onFallbackChange?.(webglUnavailable);
+    if (webglUnavailable) {
+      onReadyChange?.(false);
+    }
+  }, [webglUnavailable, onFallbackChange, onReadyChange]);
+
   const cursorStyle = gizmoCursor ?? (hoverTip ? "pointer" : undefined);
+
+  const renderFallback2D = (retryFn: () => void) => (
+    <div data-testid="webgl-2d-fallback" className="relative h-full w-full overflow-hidden bg-mist">
+      <ElevationFacadePreview2D
+        geometry={props.geometry}
+        design={props.design}
+        materials={props.materials}
+        view={props.view}
+        lighting={effectiveLighting}
+        className="h-full w-full"
+      />
+      <div className="absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-white/95 px-3 py-2 text-xs shadow-sm backdrop-blur">
+        <span className="font-medium text-charcoal">
+          3D hardware acceleration unavailable in this browser — showing 2D architectural preview
+        </span>
+        <button
+          type="button"
+          onClick={retryFn}
+          className="rounded-lg border border-bronze/40 bg-beige-100 px-2.5 py-1 text-xs font-semibold text-charcoal hover:bg-beige"
+        >
+          Retry 3D
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className={`relative ${props.className ?? "h-full w-full"}`} style={{ cursor: cursorStyle }}>
-      <CanvasErrorBoundary>
-        <Canvas
-          shadows={{ type: THREE.PCFShadowMap }}
-          dpr={[1, 2]}
-          gl={{ preserveDrawingBuffer: true, antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: activeMood === "dusk" ? 1.15 : 1.05 }}
-          aria-label="3D building model"
-        >
-          {ortho ? (
-            <OrthographicCamera makeDefault position={[20, 15, 20]} zoom={20} near={-500} far={1000} />
-          ) : (
-            <PerspectiveCamera makeDefault position={[20, 15, 20]} fov={40} near={0.1} far={1000} />
+      {webglUnavailable ? (
+        renderFallback2D(() => {
+          setWebglUnavailable(false);
+          setRetryKey((k) => k + 1);
+        })
+      ) : (
+        <CanvasErrorBoundary
+          key={retryKey}
+          onRetry={() => {
+            setWebglUnavailable(false);
+            setRetryKey((k) => k + 1);
+          }}
+          fallback={(_err, retry) => (
+            <FallbackBridge onFallbackChange={props.onFallbackChange} onReadyChange={props.onReadyChange}>
+              {renderFallback2D(retry)}
+            </FallbackBridge>
           )}
-          <Scene
-            key={ortho ? "o" : "p"}
-            props={{ ...props, lighting: effectiveLighting }}
-            handleRef={ref}
-            handleDomRefs={handleDomRefs}
-            toolbarHostRef={toolbarHostRef}
-            onHoverChange={setHoverTip}
-            onCursorChange={setGizmoCursor}
-            onHudChange={setGizmoHud}
-          />
-        </Canvas>
-      </CanvasErrorBoundary>
+        >
+          <Canvas
+            shadows={{ type: THREE.PCFShadowMap }}
+            dpr={[1, 2]}
+            gl={{ preserveDrawingBuffer: true, antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: activeMood === "dusk" ? 1.15 : 1.05 }}
+            aria-label="3D building model"
+            onCreated={({ gl }) => {
+              props.onFallbackChange?.(false);
+              gl.domElement.addEventListener(
+                "webglcontextlost",
+                (ev) => {
+                  ev.preventDefault();
+                  setWebglUnavailable(true);
+                },
+                { once: true },
+              );
+            }}
+          >
+            {ortho ? (
+              <OrthographicCamera makeDefault position={[20, 15, 20]} zoom={20} near={-500} far={1000} />
+            ) : (
+              <PerspectiveCamera makeDefault position={[20, 15, 20]} fov={40} near={0.1} far={1000} />
+            )}
+            <Scene
+              key={ortho ? "o" : "p"}
+              props={{ ...props, lighting: effectiveLighting, enableSsao: props.enableSsao ?? localSsao }}
+              handleRef={ref}
+              handleDomRefs={handleDomRefs}
+              toolbarHostRef={toolbarHostRef}
+              onHoverChange={setHoverTip}
+              onCursorChange={setGizmoCursor}
+              onHudChange={setGizmoHud}
+            />
+          </Canvas>
+        </CanvasErrorBoundary>
+      )}
       {props.floatingToolbar && (
         <div
           ref={toolbarHostRef}
@@ -1443,22 +1818,39 @@ export const BuildingViewer = forwardRef<ViewerHandle, ViewerProps>(function Bui
         </div>
       )}
       {showMoodBar && (
-        <div
-          role="group"
-          aria-label="Lighting mood"
-          className="absolute bottom-3 right-3 z-10 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-0.5 rounded-xl border border-line bg-white/95 p-1 shadow-sm backdrop-blur"
-        >
-          {(["daylight", "golden", "dusk"] as LightingMood[]).map((m) => (
+        <div className="absolute bottom-3 right-3 z-10 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5">
+          {props.enableSsao === undefined && (
             <button
-              key={m}
               type="button"
-              aria-pressed={activeMood === m}
-              onClick={() => chooseMood(m)}
-              className={`rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${activeMood === m ? "bg-charcoal text-white" : "text-charcoal-600 hover:bg-mist"}`}
+              aria-pressed={localSsao}
+              title="Toggle Ambient Occlusion (SSAO) on hardware WebGL"
+              onClick={() => setLocalSsao((v) => !v)}
+              className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-medium shadow-sm backdrop-blur transition-colors ${
+                localSsao
+                  ? "border-charcoal bg-charcoal text-white"
+                  : "border-line bg-white/95 text-charcoal-600 hover:bg-mist"
+              }`}
             >
-              {LIGHTING_MOODS[m].label}
+              SSAO
             </button>
-          ))}
+          )}
+          <div
+            role="group"
+            aria-label="Lighting mood"
+            className="flex flex-wrap items-center gap-0.5 rounded-xl border border-line bg-white/95 p-1 shadow-sm backdrop-blur"
+          >
+            {(["daylight", "golden", "dusk"] as LightingMood[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={activeMood === m}
+                onClick={() => chooseMood(m)}
+                className={`rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${activeMood === m ? "bg-charcoal text-white" : "text-charcoal-600 hover:bg-mist"}`}
+              >
+                {LIGHTING_MOODS[m].label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {gizmoHud && (

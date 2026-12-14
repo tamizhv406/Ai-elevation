@@ -77,6 +77,12 @@ class Settings(BaseSettings):
     stability_api_key: str | None = None
     stability_api_url: str = "https://api.stability.ai/v2beta/stable-image/control/structure"
 
+    # Optional observability (Sentry & OpenTelemetry)
+    sentry_dsn: str | None = None
+    sentry_traces_sample_rate: float = 0.1
+    otel_exporter_otlp_endpoint: str | None = None
+    otel_service_name: str = "ai-elevation-studio"
+
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")

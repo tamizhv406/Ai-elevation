@@ -60,7 +60,7 @@ export function DashboardView() {
                     ) : (
                       <span><b className="font-medium">{a.actor_name}</b> {describeAction(a.action)}</span>
                     )}
-                    <p className="mt-0.5 text-xs text-charcoal-300">{timeAgo(a.created_at)}</p>
+                    <p className="mt-0.5 text-xs text-charcoal-500">{timeAgo(a.created_at)}</p>
                   </li>
                 ))}
               </ul>

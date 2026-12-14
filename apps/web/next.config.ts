@@ -1,27 +1,9 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 
-// The browser talks to the FastAPI backend through this same-origin proxy, so session cookies stay
-// first-party (httpOnly, SameSite=Lax) and no API keys or backend URLs are exposed to the client.
-// Note: Next.js evaluates rewrites() at build time on Vercel, so redeploy without build cache after updating BACKEND_URL.
-function resolveBackendUrl(): string {
-  const raw = process.env.BACKEND_URL?.trim();
-  if (!raw) {
-    if (process.env.VERCEL) {
-      console.warn(
-        "[next.config] BACKEND_URL is not set on Vercel; /api/* rewrites will point to http://127.0.0.1:8000 until BACKEND_URL is configured and redeployed."
-      );
-    }
-    return "http://127.0.0.1:8000";
-  }
-  const normalized = raw.replace(/\/+$/, "");
-  if (!/^https?:\/\//i.test(normalized)) {
-    throw new Error(`[next.config] Invalid BACKEND_URL "${raw}": expected http:// or https:// URL`);
-  }
-  return normalized;
-}
-
-const BACKEND_URL = resolveBackendUrl();
+// The browser talks to the FastAPI backend through the same-origin runtime proxy at
+// src/app/api/[...path]/route.ts (which reads BACKEND_URL per request), so session cookies stay
+// first-party (httpOnly, SameSite=Lax) and changing BACKEND_URL never requires rebuilding Next.js.
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -37,9 +19,6 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
-  },
-  async rewrites() {
-    return [{ source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` }];
   },
   async headers() {
     return [

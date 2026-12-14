@@ -30,6 +30,17 @@ export const api = new ApiClient({
   onUnauthorized: () => onSignedOut?.(),
 });
 
+export function realtimeNotificationsStreamUrl(): string {
+  return api.url("/realtime/notifications/stream");
+}
+
+export function realtimeJobsStreamUrl(projectId?: string, jobId?: string): string {
+  return api.url("/realtime/jobs/stream", {
+    ...(projectId ? { project_id: projectId } : {}),
+    ...(jobId ? { job_id: jobId } : {}),
+  });
+}
+
 export function errorMessage(e: unknown, fallback = "Something went wrong"): string {
   if (e && typeof e === "object" && "message" in e && typeof (e as { message: unknown }).message === "string") return (e as { message: string }).message;
   return fallback;

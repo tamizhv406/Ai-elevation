@@ -46,7 +46,10 @@ export function PhotorealStudioModal({
   projectName,
   initialMood,
   sourceDataUrl,
+  depthImageBase64,
+  normalImageBase64,
   onRecapture,
+  onRecaptureMaps,
 }: {
   open: boolean;
   onClose: () => void;
@@ -55,7 +58,14 @@ export function PhotorealStudioModal({
   projectName: string;
   initialMood: PhotorealLightingMood;
   sourceDataUrl: string | null;
+  depthImageBase64?: string | null;
+  normalImageBase64?: string | null;
   onRecapture: () => Promise<string | null>;
+  onRecaptureMaps?: () => Promise<{
+    snapshotDataUrl: string;
+    depthImageBase64?: string | null;
+    normalImageBase64?: string | null;
+  } | null>;
 }) {
   const toast = useToast();
   const [mood, setMood] = useState<PhotorealLightingMood>(initialMood);
@@ -95,8 +105,17 @@ export function PhotorealStudioModal({
   const handleRender = async () => {
     if (rendering) return;
     let snapshot = sourceDataUrl;
+    let depthMap = depthImageBase64 ?? null;
+    let normalMap = normalImageBase64 ?? null;
     if (!snapshot) {
-      snapshot = await onRecapture();
+      if (onRecaptureMaps) {
+        const captured = await onRecaptureMaps();
+        snapshot = captured?.snapshotDataUrl ?? null;
+        depthMap = captured?.depthImageBase64 ?? depthMap;
+        normalMap = captured?.normalImageBase64 ?? normalMap;
+      } else {
+        snapshot = await onRecapture();
+      }
     }
     if (!snapshot) {
       toast.error("Could not capture a clean 3D snapshot");
@@ -106,6 +125,8 @@ export function PhotorealStudioModal({
     try {
       const res = await api.elevations.photorealRender(elevationId, {
         snapshot_data_url: snapshot,
+        ...(depthMap ? { depth_image_base64: depthMap } : {}),
+        ...(normalMap ? { normal_image_base64: normalMap } : {}),
         lighting_mood: mood,
         environment_preset: envPreset,
         control_strength: controlStrength / 100,
@@ -126,7 +147,7 @@ export function PhotorealStudioModal({
     if (recapturing) return;
     setRecapturing(true);
     try {
-      const nextUrl = await onRecapture();
+      const nextUrl = onRecaptureMaps ? (await onRecaptureMaps())?.snapshotDataUrl ?? null : await onRecapture();
       if (nextUrl) {
         setActiveRender(null);
         toast.info("Captured current 3D camera angle");
@@ -442,6 +463,11 @@ export function PhotorealStudioModal({
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-charcoal-500">
               <span className="flex items-center gap-1.5">
                 <Badge tone="bronze">{formatEngineLabel(activeRender.engine)}</Badge>
+                {activeRender.conditioning_maps && activeRender.conditioning_maps.length > 0 && (
+                  <Badge tone="info" className="capitalize">
+                    {activeRender.conditioning_maps.join(" + ")} lock
+                  </Badge>
+                )}
                 <span>{activeRender.structure_lock_note}</span>
               </span>
               <span className="capitalize">

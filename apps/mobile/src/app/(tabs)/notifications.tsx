@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { Button, Empty, ErrorView, Loading, Muted, s } from "@/components/ui";
 import { api } from "@/lib/api";
-import { useFocusData } from "@/lib/hooks";
+import { useFocusData, useRealtimeNotifications } from "@/lib/hooks";
 import { colors } from "@/lib/theme";
 
 /** Map web links (/projects/:id[/elevations/:eid]) to app screens. */
@@ -18,6 +18,12 @@ function target(link: string | null): string | null {
 export default function Notifications() {
   const router = useRouter();
   const list = useFocusData(() => api.notifications.list({ page_size: 50 }));
+  useRealtimeNotifications({
+    enabled: true,
+    onEvent: () => {
+      void list.reload();
+    },
+  });
   if (list.loading && !list.data) return <Loading />;
   if (list.error) return <ErrorView error={list.error} onRetry={list.reload} />;
   return (

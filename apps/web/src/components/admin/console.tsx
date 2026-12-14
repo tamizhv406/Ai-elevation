@@ -76,7 +76,7 @@ function UsersAdmin() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap gap-3">
-        <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-300" /><Input aria-label="Search users" placeholder="Name or email" className="pl-9" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+        <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-500" /><Input aria-label="Search users" placeholder="Name or email" className="pl-9" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         <Select aria-label="Role filter" className="w-40" value={role} onChange={(e) => { setRole(e.target.value); setPage(1); }}><option value="">All roles</option><option value="designer">Designers</option><option value="customer">Customers</option><option value="admin">Admins</option></Select>
       </div>
       {list.error ? <ErrorState error={list.error} onRetry={list.reload} /> : !list.data ? <Skeleton className="h-64" /> : list.data.items.length === 0 ? <EmptyState title="No users found" /> : (
@@ -151,19 +151,19 @@ function ProjectsAdmin() {
   const list = useAsync(() => api.admin.projects({ q: dq || undefined, page, page_size: 25 }), [dq, page]);
   return (
     <div>
-      <div className="relative mb-4 max-w-xs"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-300" /><Input aria-label="Search projects" placeholder="Project name" className="pl-9" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+      <div className="relative mb-4 max-w-xs"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-500" /><Input aria-label="Search projects" placeholder="Project name" className="pl-9" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
       {list.error ? <ErrorState error={list.error} onRetry={list.reload} /> : !list.data ? <Skeleton className="h-64" /> : list.data.items.length === 0 ? <EmptyState icon={<Briefcase className="size-7" />} title="No projects" /> : (
         <Card padded={false}>
           <table className="w-full text-sm">
             <thead><tr className="border-b border-line text-left text-xs text-charcoal-500"><th className="px-5 py-3 font-medium">Project</th><th className="font-medium">Designer</th><th className="font-medium">Customer</th><th className="font-medium">Status</th><th className="pr-5 font-medium">Updated</th></tr></thead>
             <tbody>{list.data.items.map((p) => (
-              <tr key={p.id} className="border-b border-line last:border-0"><td className="px-5 py-3 font-medium">{p.name} <span className="font-normal text-charcoal-300">· {p.floors} fl.</span></td><td>{p.designer}</td><td>{p.customer ?? "—"}</td><td className="capitalize">{p.status.replace("_", " ")}</td><td className="pr-5 text-charcoal-500">{formatDate(p.updated_at)}</td></tr>
+              <tr key={p.id} className="border-b border-line last:border-0"><td className="px-5 py-3 font-medium">{p.name} <span className="font-normal text-charcoal-500">· {p.floors} fl.</span></td><td>{p.designer}</td><td>{p.customer ?? "—"}</td><td className="capitalize">{p.status.replace("_", " ")}</td><td className="pr-5 text-charcoal-500">{formatDate(p.updated_at)}</td></tr>
             ))}</tbody>
           </table>
           <div className="border-t border-line px-5 py-3"><Pagination page={page} pageSize={list.data.page_size} total={list.data.total} onChange={setPage} /></div>
         </Card>
       )}
-      <p className="mt-3 text-xs text-charcoal-300">Project contents and customer files stay private to their designer; administrators see metadata only.</p>
+      <p className="mt-3 text-xs text-charcoal-500">Project contents and customer files stay private to their designer; administrators see metadata only.</p>
     </div>
   );
 }
@@ -189,7 +189,7 @@ function JobsAdmin() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <button className="flex min-w-0 items-center gap-2 text-left" onClick={() => setOpen(open === j.id ? null : j.id)}>
                     <Badge tone={JOB_TONE[j.status]}>{j.status}</Badge><span className="font-medium">{j.kind.replace(/_/g, " ")}</span>
-                    <span className="text-xs text-charcoal-300">{formatDateTime(j.created_at)} · attempt {j.attempts}{j.status === "running" ? ` · ${Math.round(j.progress * 100)}%` : ""}</span>
+                    <span className="text-xs text-charcoal-500">{formatDateTime(j.created_at)} · attempt {j.attempts}{j.status === "running" ? ` · ${Math.round(j.progress * 100)}%` : ""}</span>
                   </button>
                   <div className="flex gap-1">
                     {(j.status === "failed" || j.status === "cancelled") && <Button size="sm" variant="secondary" icon={<RotateCw className="size-3.5" />} onClick={() => act(() => api.jobs.retry(j.id), "Job requeued")}>Retry</Button>}
@@ -304,13 +304,13 @@ function ActivityAdmin() {
   const list = useAsync(() => api.admin.activity({ limit: 200, action: da || undefined }), [da]);
   return (
     <div>
-      <div className="relative mb-4 max-w-xs"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-300" /><Input aria-label="Filter by action" placeholder="Action, e.g. auth.login" className="pl-9" value={action} onChange={(e) => setAction(e.target.value)} /></div>
+      <div className="relative mb-4 max-w-xs"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-500" /><Input aria-label="Filter by action" placeholder="Action, e.g. auth.login" className="pl-9" value={action} onChange={(e) => setAction(e.target.value)} /></div>
       {list.error ? <ErrorState error={list.error} onRetry={list.reload} /> : !list.data ? <Skeleton className="h-64" /> : list.data.length === 0 ? <EmptyState icon={<Activity className="size-7" />} title="No matching events" /> : (
         <Card padded={false}>
           <table className="w-full text-[13px]">
             <thead><tr className="border-b border-line text-left text-xs text-charcoal-500"><th className="px-5 py-2.5 font-medium">When</th><th className="font-medium">Who</th><th className="font-medium">Action</th><th className="font-medium">Entity</th><th className="pr-5 font-medium">IP</th></tr></thead>
             <tbody>{list.data.map((a) => (
-              <tr key={a.id} className="border-b border-line last:border-0"><td className="whitespace-nowrap px-5 py-2 text-charcoal-500">{formatDateTime(a.created_at)}</td><td>{a.actor_name}</td><td title={a.action}>{describeAction(a.action)}</td><td className="text-charcoal-500">{a.entity_type}</td><td className="pr-5 text-charcoal-300">{a.ip_address ?? "—"}</td></tr>
+              <tr key={a.id} className="border-b border-line last:border-0"><td className="whitespace-nowrap px-5 py-2 text-charcoal-500">{formatDateTime(a.created_at)}</td><td>{a.actor_name}</td><td title={a.action}>{describeAction(a.action)}</td><td className="text-charcoal-500">{a.entity_type}</td><td className="pr-5 text-charcoal-500">{a.ip_address ?? "—"}</td></tr>
             ))}</tbody>
           </table>
         </Card>

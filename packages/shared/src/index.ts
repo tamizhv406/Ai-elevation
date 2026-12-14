@@ -8,3 +8,4 @@ export * from "./model";
 export * from "./polygon";
 export * from "./textures";
 export * from "./format";
+export * from "./three-scene";

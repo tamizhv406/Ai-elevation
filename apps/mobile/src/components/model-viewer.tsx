@@ -8,9 +8,10 @@ import {
   type StructureGeometry,
 } from "@aes/shared";
 import { GLView, type ExpoWebGLRenderingContext } from "expo-gl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import * as THREE from "three";
+import { snapshotToDataUrl } from "@/lib/media";
 import { colors } from "@/lib/theme";
 import { buildHomeThreeScene, buildThreeScene, lookup, type BuiltScene } from "./scene-builder";
 
@@ -24,10 +25,16 @@ const PRESETS: { v: ViewPreset; label: string; az: number; polar: number }[] = [
   { v: "top", label: "Top", az: 0, polar: 0.05 },
 ];
 
+export interface ModelViewerHandle {
+  captureSnapshot: () => Promise<string | null>;
+}
+
 interface Orbit { az: number; polar: number; dist: number }
 
 interface SceneState {
+  renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
   root: THREE.Group;
   lights: THREE.Group;
   ambient: THREE.HemisphereLight;
@@ -36,6 +43,7 @@ interface SceneState {
   dispose?: () => void;
   center: THREE.Vector3;
   span: number;
+  gl: ExpoWebGLRenderingContext;
 }
 
 /** One finger orbits, two fingers pinch-zoom. Mutates the orbit ref and flags a redraw. */
@@ -76,15 +84,7 @@ function canvasFor(gl: ExpoWebGLRenderingContext) {
   } as unknown as HTMLCanvasElement;
 }
 
-export function ModelViewer({
-  geometry,
-  design,
-  materials,
-  homeScene = null,
-  height = 360,
-  night = false,
-  showFacadeToggle = true,
-}: {
+export interface ModelViewerProps {
   geometry: StructureGeometry;
   design: ElevationDesign;
   materials: Material[];
@@ -92,7 +92,19 @@ export function ModelViewer({
   height?: number;
   night?: boolean;
   showFacadeToggle?: boolean;
-}) {
+  shadows?: boolean;
+}
+
+export const ModelViewer = forwardRef<ModelViewerHandle, ModelViewerProps>(function ModelViewer({
+  geometry,
+  design,
+  materials,
+  homeScene = null,
+  height = 360,
+  night = false,
+  showFacadeToggle = true,
+  shadows: initialShadows = true,
+}, ref) {
   const { width: winW, height: winH } = useWindowDimensions();
   const isLandscape = winW > winH;
   const frameHeight = isLandscape ? Math.min(height, Math.max(200, Math.round(winH * 0.56))) : height;
@@ -100,11 +112,13 @@ export function ModelViewer({
   const [preset, setPreset] = useState<ViewPreset>("perspective");
   const [showStructure, setShowStructure] = useState(true);
   const [showFacade, setShowFacade] = useState(showFacadeToggle);
+  const [showShadows, setShowShadows] = useState(initialShadows);
   const [hiddenFloors, setHiddenFloors] = useState<number[]>([]);
   const [glError, setGlError] = useState<string | null>(null);
   const orbit = useRef<Orbit>({ az: PRESETS[0].az, polar: PRESETS[0].polar, dist: 30 });
   const dirty = useRef(true);
   const sceneRef = useRef<SceneState | null>(null);
+  const glViewRef = useRef<GLView | null>(null);
   const lookupRef = useMemo(() => lookup(materials), [materials]);
 
   const floorMeta = useMemo(() => {
@@ -135,6 +149,28 @@ export function ModelViewer({
 
   const activeDesign = homeScene?.elevation_design ?? design;
 
+  const syncShadowCamera = (s: SceneState) => {
+    const r = Math.max(12, s.span * 0.9);
+    s.sun.position.set(
+      s.center.x + Math.max(14, s.span),
+      Math.max(22, s.span * 1.45),
+      s.center.z + Math.max(16, s.span * 1.15),
+    );
+    s.sun.target.position.copy(s.center);
+    s.sun.target.updateMatrixWorld();
+    s.sun.shadow.camera.left = -r;
+    s.sun.shadow.camera.right = r;
+    s.sun.shadow.camera.top = r;
+    s.sun.shadow.camera.bottom = -r;
+    s.sun.shadow.camera.near = 1;
+    s.sun.shadow.camera.far = Math.max(80, s.span * 4);
+    s.sun.shadow.camera.updateProjectionMatrix();
+    const cast = showShadows && !night;
+    s.sun.castShadow = cast;
+    s.renderer.shadowMap.enabled = cast;
+    s.renderer.shadowMap.needsUpdate = true;
+  };
+
   const buildCurrentScene = (s: SceneState) => {
     s.dispose?.();
     s.root.clear();
@@ -151,9 +187,10 @@ export function ModelViewer({
     s.center.set((b.min[0] + b.max[0]) / 2, (b.max[1] - b.min[1]) * 0.42, (b.min[2] + b.max[2]) / 2);
     s.span = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
     orbit.current.dist = s.span * 1.9 + 4;
-    s.ambient.intensity = night ? 0.12 : 0.9;
-    s.sun.intensity = night ? 0.05 : 2.2;
+    s.ambient.intensity = night ? 0.14 : 0.72;
+    s.sun.intensity = night ? 0.08 : 2.2;
     s.scene.background = new THREE.Color(night ? "#141a24" : "#eef0f3");
+    syncShadowCamera(s);
     if (night) {
       for (const l of built.model.lights) {
         const p = new THREE.PointLight(kelvinToHex(l.colorK), l.intensity * 6, 8, 2);
@@ -171,17 +208,41 @@ export function ModelViewer({
     buildCurrentScene(s);
   }, [geometry, activeDesign, homeScene, night, lookupRef, hiddenFloors]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Layer visibility toggles flip Three.js group visibility directly without rebuilding geometry.
+  // Layer visibility & shadow toggles update Three.js state directly without rebuilding geometry.
   useEffect(() => {
     const s = sceneRef.current;
     if (!s?.built) return;
     s.built.structureGroup.visible = showStructure;
     s.built.decorationGroup.visible = showFacadeToggle && showFacade;
+    syncShadowCamera(s);
     dirty.current = true;
-  }, [showStructure, showFacade, showFacadeToggle]);
+  }, [showStructure, showFacade, showFacadeToggle, showShadows, night]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useImperativeHandle(ref, () => ({
+    captureSnapshot: async () => {
+      const s = sceneRef.current;
+      const glView = glViewRef.current;
+      if (!s || !glView) return null;
+      const o = orbit.current;
+      s.camera.position.set(
+        s.center.x + o.dist * Math.sin(o.polar) * Math.sin(o.az),
+        s.center.y + o.dist * Math.cos(o.polar),
+        s.center.z + o.dist * Math.sin(o.polar) * Math.cos(o.az),
+      );
+      s.camera.lookAt(s.center);
+      s.renderer.render(s.scene, s.camera);
+      s.gl.endFrameEXP();
+      try {
+        const shot = await glView.takeSnapshotAsync({ format: "png" });
+        if (!shot?.uri) return null;
+        return await snapshotToDataUrl(shot.uri, "image/png");
+      } catch {
+        return null;
+      }
+    },
+  }), []);
 
   // The responder only reads/writes these refs inside touch callbacks, never during render.
-  // eslint-disable-next-line react-hooks/refs
   const [pan] = useState(() => createOrbitResponder(orbit, dirty));
 
   function snap(v: ViewPreset) {
@@ -206,18 +267,25 @@ export function ModelViewer({
       renderer.setPixelRatio(1);
       renderer.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight, false);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = showShadows && !night;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(40, gl.drawingBufferWidth / gl.drawingBufferHeight, 0.1, 1000);
-      const ambient = new THREE.HemisphereLight("#ffffff", "#b9b2a6", 0.9);
+      const ambient = new THREE.HemisphereLight("#ffffff", "#b9b2a6", 0.72);
       const sun = new THREE.DirectionalLight("#fff4e5", 2.2);
       sun.position.set(18, 30, 22);
+      sun.castShadow = showShadows && !night;
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.bias = -0.0005;
+      sun.shadow.normalBias = 0.02;
       const root = new THREE.Group();
       const lights = new THREE.Group();
       const ground = new THREE.Mesh(new THREE.CircleGeometry(80, 48), new THREE.MeshStandardMaterial({ color: "#d9d6cf", roughness: 1 }));
       ground.rotation.x = -Math.PI / 2;
       ground.position.y = -0.01;
-      scene.add(ambient, sun, root, lights, ground);
-      sceneRef.current = { scene, root, lights, ambient, sun, center: new THREE.Vector3(), span: 12 };
+      ground.receiveShadow = true;
+      scene.add(ambient, sun, sun.target, root, lights, ground);
+      sceneRef.current = { renderer, scene, camera, root, lights, ambient, sun, center: new THREE.Vector3(), span: 12, gl };
       buildCurrentScene(sceneRef.current);
 
       const loop = () => {
@@ -247,7 +315,7 @@ export function ModelViewer({
         {glError ? (
           <View style={st.fallback}><Text style={{ color: colors.charcoal500, textAlign: "center" }}>3D view unavailable: {glError}</Text></View>
         ) : (
-          <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
+          <GLView ref={glViewRef} style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
         )}
         {homeScene && (
           <View style={st.scenePill} pointerEvents="none">
@@ -285,6 +353,15 @@ export function ModelViewer({
             <Text style={[st.pillText, showFacade && st.pillTextOn]}>Facade Design</Text>
           </Pressable>
         )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Toggle 3D Shadows"
+          accessibilityState={{ selected: showShadows }}
+          onPress={() => setShowShadows((v) => !v)}
+          style={[st.pill, showShadows && st.layerOn]}
+        >
+          <Text style={[st.pillText, showShadows && st.pillTextOn]}>Shadows</Text>
+        </Pressable>
       </View>
 
       {floorMeta.length > 0 && (
@@ -317,7 +394,7 @@ export function ModelViewer({
       )}
     </View>
   );
-}
+});
 
 const st = StyleSheet.create({
   frame: { borderRadius: 16, overflow: "hidden", backgroundColor: colors.mist, borderWidth: 1, borderColor: colors.line },

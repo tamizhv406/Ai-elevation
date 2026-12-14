@@ -242,6 +242,10 @@ test("3D workspace: views, lighting, materials, undo/redo, save version, export 
 
   await page.getByRole("tab", { name: "Versions" }).click();
   await page.getByRole("button", { name: "Restore" }).first().click();
+  const confirmRestore = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+  if (await confirmRestore.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await confirmRestore.getByRole("button", { name: /Restore v\d+/ }).click();
+  }
   await expectToast(page, /restored|version/i);
 
   await page.getByRole("tab", { name: "Feedback" }).click();

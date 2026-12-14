@@ -170,8 +170,10 @@ def _render_local_studio(
     lighting_mood: str,
     environment_preset: str,
     control_strength: float,
+    depth_png: bytes | None = None,
+    normal_png: bytes | None = None,
 ) -> bytes:
-    """Deterministic, structure-locked $0 local studio photoreal enhancer."""
+    """Deterministic, structure-locked $0 local studio photoreal enhancer with optional depth/normal conditioning."""
     with Image.open(io.BytesIO(snapshot_png)) as im:
         rgb = im.convert("RGB")
         w, h = rgb.size
@@ -184,6 +186,34 @@ def _render_local_studio(
     # Blend micro-contrast sharpening strictly on building pixels
     bldg = sharp * 0.85 + arr * 0.15
     norm = np.clip(bldg / 255.0, 0.0, 1.0)
+
+    # Optional multi-view normal map conditioning: directional sky bounce + crease AO
+    if normal_png is not None:
+        with Image.open(io.BytesIO(normal_png)) as nm:
+            n_rgb = nm.convert("RGB").resize((w, h), Image.Resampling.BILINEAR)
+            n_arr = (np.asarray(n_rgb, dtype=np.float32) / 127.5) - 1.0
+        sun_dir = (
+            np.array([0.55, 0.42, 0.72], dtype=np.float32)
+            if lighting_mood != "dusk"
+            else np.array([0.25, 0.65, 0.71], dtype=np.float32)
+        )
+        sun_dir /= np.linalg.norm(sun_dir)
+        ndotl = np.clip(np.sum(n_arr * sun_dir[None, None, :], axis=2), -1.0, 1.0)
+        grad_x = np.abs(cv2.Sobel(n_arr[..., 0], cv2.CV_32F, 1, 0, ksize=3))
+        grad_y = np.abs(cv2.Sobel(n_arr[..., 1], cv2.CV_32F, 0, 1, ksize=3))
+        crease = np.clip((grad_x + grad_y) * 0.35, 0.0, 0.22)
+        relief = 1.0 + 0.06 * ndotl - crease * (1.0 - sky_mask)
+        norm = np.clip(norm * relief[..., None], 0.0, 1.0)
+
+    # Optional depth map conditioning: silhouette edge fidelity + subtle aerial perspective
+    if depth_png is not None:
+        with Image.open(io.BytesIO(depth_png)) as dm:
+            d_gray = dm.convert("L").resize((w, h), Image.Resampling.BILINEAR)
+            d_arr = np.asarray(d_gray, dtype=np.float32) / 255.0
+        d_edges = np.abs(cv2.Laplacian(d_arr, cv2.CV_32F, ksize=3))
+        edge_ao = np.clip(d_edges * 0.28, 0.0, 0.14) * (1.0 - sky_mask)
+        haze = np.clip((d_arr - 0.55) * 0.14, 0.0, 0.08) * (1.0 - sky_mask)
+        norm = np.clip(norm * (1.0 - edge_ao[..., None]) + haze[..., None], 0.0, 1.0)
 
     # Subtle architectural S-curve tone mapping scaled cleanly by control_strength
     s_curve = norm * norm * (3.0 - 2.0 * norm)
@@ -260,13 +290,31 @@ def generate_photoreal_render(
     geometry: dict[str, Any],
     material_names: dict[str, str],
     snapshot_data_url: str,
+    depth_image_base64: str | None = None,
+    normal_image_base64: str | None = None,
     lighting_mood: str = "daylight",
     environment_preset: str = "indian_residential",
     control_strength: float = 0.82,
     custom_notes: str | None = None,
 ) -> dict[str, Any]:
-    """Generate and persist a 3D-locked photoreal render + source snapshot pair."""
+    """Generate and persist a 3D-locked photoreal render + source snapshot pair (with optional depth/normal conditioning)."""
     source_png = decode_png_data_url(snapshot_data_url)
+    depth_png: bytes | None = None
+    normal_png: bytes | None = None
+    conditioning_maps: list[str] = []
+    if depth_image_base64:
+        try:
+            depth_png = decode_png_data_url(depth_image_base64)
+            conditioning_maps.append("depth")
+        except SnapshotValidationError as exc:
+            raise SnapshotValidationError(f"Depth conditioning map invalid: {exc}") from exc
+    if normal_image_base64:
+        try:
+            normal_png = decode_png_data_url(normal_image_base64)
+            conditioning_maps.append("normal")
+        except SnapshotValidationError as exc:
+            raise SnapshotValidationError(f"Normal conditioning map invalid: {exc}") from exc
+
     prompt, negative = build_photoreal_prompt(
         design,
         geometry,
@@ -305,6 +353,8 @@ def generate_photoreal_render(
             lighting_mood=lighting_mood,
             environment_preset=environment_preset,
             control_strength=control_strength,
+            depth_png=depth_png,
+            normal_png=normal_png,
         )
         engine = ENGINE_LOCAL
 
@@ -315,7 +365,12 @@ def generate_photoreal_render(
     out_key = f"{base_prefix}/{render_id}_photoreal.png"
     storage.save_bytes(src_key, source_png)
     storage.save_bytes(out_key, photoreal_png)
+    if depth_png is not None:
+        storage.save_bytes(f"{base_prefix}/{render_id}_depth.png", depth_png)
+    if normal_png is not None:
+        storage.save_bytes(f"{base_prefix}/{render_id}_normal.png", normal_png)
 
+    cond_suffix = f" ({' + '.join(conditioning_maps)} conditioned)" if conditioning_maps else ""
     record = {
         "id": render_id,
         "elevation_id": elevation_id,
@@ -327,9 +382,10 @@ def generate_photoreal_render(
         "engine": engine,
         "prompt_used": prompt,
         "structure_lock_note": (
-            f"3D structure locked at {round(control_strength * 100)}% edge fidelity — "
+            f"3D structure locked at {round(control_strength * 100)}% edge fidelity{cond_suffix} — "
             "dimensions, floor levels, doors & windows preserved."
         ),
+        "conditioning_maps": conditioning_maps,
         "created_at": datetime.now(UTC).isoformat(),
     }
     manifest = _read_manifest(project_id, elevation_id)
@@ -342,7 +398,7 @@ def list_photoreal_renders(project_id: str, elevation_id: str) -> list[dict[str,
 
 
 def load_photoreal_image(project_id: str, elevation_id: str, render_id: str, kind: str) -> bytes | None:
-    if kind not in ("source", "photoreal") or not re_safe_id(render_id):
+    if kind not in ("source", "photoreal", "depth", "normal") or not re_safe_id(render_id):
         return None
     storage = get_storage()
     key = f"projects/{project_id}/photoreal/{elevation_id}/{render_id}_{kind}.png"

@@ -40,8 +40,8 @@ export function CommentThread({ projectId, elevationId, comments, onChanged, sho
               <li key={c.id} className={cn("rounded-xl border p-3 text-[13px]", c.kind === "modification_request" ? "border-warning/30 bg-warning/5" : "border-line", mine && c.kind === "comment" && "bg-mist/60")}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-medium">{c.author_name} <span className="font-normal capitalize text-charcoal-300">· {c.author_role}</span></p>
-                    <p className="text-xs text-charcoal-300">{timeAgo(c.created_at)}{showDesignName?.(c.elevation_id) ? ` · on ${showDesignName(c.elevation_id)}` : ""}</p>
+                    <p className="font-medium">{c.author_name} <span className="font-normal capitalize text-charcoal-500">· {c.author_role}</span></p>
+                    <p className="text-xs text-charcoal-500">{timeAgo(c.created_at)}{showDesignName?.(c.elevation_id) ? ` · on ${showDesignName(c.elevation_id)}` : ""}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     {c.kind === "modification_request" && <Badge tone={c.status === "open" ? "warning" : "success"}>{c.status === "open" ? "Change requested" : "Addressed"}</Badge>}

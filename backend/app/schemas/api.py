@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.schemas.geometry import ElevationDesign
 
@@ -435,10 +435,24 @@ class DecisionIn(BaseModel):
 
 
 class CopilotRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     prompt: str = Field(min_length=3, max_length=800)
     current_design: ElevationDesign
     facade_scope: Literal["front", "all"] = "front"
-    budget_tier: Literal["economy", "standard", "luxury"] = "standard"
+    budget_tier: Literal["budget", "standard", "premium", "luxury", "economy"] = Field(
+        default="standard",
+        validation_alias=AliasChoices("budget_tier", "budget"),
+    )
+
+    @field_validator("budget_tier")
+    @classmethod
+    def _normalize_budget(cls, v: str) -> str:
+        return "budget" if v == "economy" else v
+
+    @property
+    def budget(self) -> str:
+        return self.budget_tier
 
     @field_validator("prompt")
     @classmethod
@@ -466,6 +480,8 @@ class CopilotResponse(BaseModel):
 
 class PhotorealRenderRequest(BaseModel):
     snapshot_data_url: str = Field(min_length=32, max_length=20_000_000)
+    depth_image_base64: str | None = Field(default=None, max_length=20_000_000)
+    normal_image_base64: str | None = Field(default=None, max_length=20_000_000)
     lighting_mood: Literal["daylight", "golden_hour", "dusk"] = "daylight"
     environment_preset: Literal[
         "indian_residential",
@@ -489,6 +505,7 @@ class PhotorealRenderOut(BaseModel):
     engine: str
     prompt_used: str
     structure_lock_note: str
+    conditioning_maps: list[str] = []
     created_at: str
 
 

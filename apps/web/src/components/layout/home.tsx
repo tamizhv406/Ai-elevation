@@ -55,7 +55,7 @@ export function HomeRedirect() {
             </div>
           ))}
         </div>
-        <p className="mt-12 text-xs text-charcoal-300">
+        <p className="mt-12 text-xs text-charcoal-500">
           Concept designs are for visualisation and discussion. They are not architect-approved construction documents.
         </p>
       </main>

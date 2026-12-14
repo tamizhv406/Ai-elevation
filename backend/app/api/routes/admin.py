@@ -25,7 +25,7 @@ from app.models import (
 )
 from app.schemas.api import AdminUserPatch, IssueIn, IssuePatch, JobOut, Page, PlanIn, PlanOut
 from app.services.activity import log_activity, notify
-from app.services.usage import ensure_subscription, usage_summary
+from app.services.usage import ensure_subscription
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 issues = APIRouter(prefix="/issues", tags=["issues"])
@@ -48,6 +48,45 @@ def stats(_: User = Depends(require_admin), db: Session = Depends(get_db)):
     }
 
 
+def _format_user_usage(
+    db: Session,
+    user: User,
+    sub: Subscription | None,
+    free_plan: Plan | None,
+    projects_used: int,
+) -> dict:
+    filters = [
+        GenerationJob.requested_by == user.id,
+        GenerationJob.kind.in_(("elevation_batch", "concept_render")),
+        GenerationJob.status != "cancelled",
+    ]
+    if sub is not None:
+        filters.append(GenerationJob.created_at >= sub.current_period_start)
+        plan = sub.plan
+        plan_code, plan_name, status, max_projects, period_start = (
+            plan.code, plan.name, sub.status, plan.max_projects, sub.current_period_start
+        )
+        limit = sub.generation_limit_override or plan.monthly_generation_limit
+    else:
+        plan_code = "free"
+        plan_name = free_plan.name if free_plan else "Free"
+        status = "active"
+        limit = free_plan.monthly_generation_limit if free_plan else 10
+        max_projects = free_plan.max_projects if free_plan else 3
+        period_start = user.created_at
+    used = db.scalar(select(func.count()).select_from(GenerationJob).where(*filters)) or 0
+    return {
+        "plan": plan_code,
+        "plan_name": plan_name,
+        "status": status,
+        "generation_limit": limit,
+        "generations_used": used,
+        "max_projects": max_projects,
+        "projects_used": projects_used,
+        "period_start": period_start,
+    }
+
+
 @router.get("/users")
 def list_users(q: str | None = Query(None, max_length=100), role: str | None = None, page: int = Query(1, ge=1),
                page_size: int = Query(25, ge=1, le=100), _: User = Depends(require_admin), db: Session = Depends(get_db)):
@@ -59,13 +98,31 @@ def list_users(q: str | None = Query(None, max_length=100), role: str | None = N
         query = query.join(Role, Role.id == User.role_id).where(Role.name == role)
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     users = db.scalars(query.order_by(User.created_at.desc()).offset((page - 1) * page_size).limit(page_size)).unique().all()
+    non_customers = [u for u in users if u.role_name != "customer"]
+    subs_by_user: dict[str, Subscription] = {}
+    proj_counts: dict[str, int] = {}
+    free_plan: Plan | None = None
+    if non_customers:
+        uids = [u.id for u in non_customers]
+        subs_by_user = {
+            s.user_id: s
+            for s in db.scalars(select(Subscription).where(Subscription.user_id.in_(uids))).all()
+        }
+        proj_counts = dict(
+            db.execute(
+                select(Project.designer_id, func.count())
+                .where(Project.designer_id.in_(uids), Project.deleted_at.is_(None))
+                .group_by(Project.designer_id)
+            ).all()
+        )
+        if len(subs_by_user) < len(non_customers):
+            free_plan = db.scalar(select(Plan).where(Plan.code == "free"))
     items = []
     for u in users:
         d = user_out(u).model_dump()
         if u.role_name != "customer":
-            d["usage"] = usage_summary(db, u)
+            d["usage"] = _format_user_usage(db, u, subs_by_user.get(u.id), free_plan, proj_counts.get(u.id, 0))
         items.append(d)
-    db.commit()
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 

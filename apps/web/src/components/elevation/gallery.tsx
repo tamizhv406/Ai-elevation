@@ -17,7 +17,8 @@ import {
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAsync } from "@/lib/hooks";
-import { cn, errorMessage } from "@/lib/utils";
+import { cn, downloadUrl, errorMessage } from "@/lib/utils";
+import { ElevationFacadePreview2D } from "./facade-preview-2d";
 
 const PREVIEW_ZONES: Zone[] = ["walls_primary", "walls_secondary", "accent"];
 
@@ -34,8 +35,8 @@ function Swatches({ e, materials }: { e: Elevation; materials: Material[] | unde
   );
 }
 
-function ElevationCard({ e, index, materials, geometry, previewView, selected, focused, onFocus, onSelect, onChanged, canEdit }: {
-  e: Elevation; index: number; materials: Material[] | undefined; geometry: import("@aes/shared").StructureGeometry | null; previewView: ViewPreset; selected: boolean; focused: boolean; onFocus: () => void; onSelect: (v: boolean) => void; onChanged: () => void; canEdit: boolean;
+function ElevationCard({ e, materials, geometry, previewView, selected, focused, onFocus, onSelect, onChanged, canEdit }: {
+  e: Elevation; materials: Material[] | undefined; geometry: import("@aes/shared").StructureGeometry | null; previewView: ViewPreset; selected: boolean; focused: boolean; onFocus: () => void; onSelect: (v: boolean) => void; onChanged: () => void; canEdit: boolean;
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -52,31 +53,39 @@ function ElevationCard({ e, index, materials, geometry, previewView, selected, f
 
   return (
     <div className={cn("group flex flex-col overflow-hidden rounded-[var(--radius-card)] border bg-white shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-pop)]", selected || focused ? "border-bronze ring-2 ring-bronze/30" : "border-line")}>
-      <div className="relative h-52 w-full bg-mist" onMouseEnter={onFocus}>
+      <div className="relative h-52 w-full overflow-hidden bg-mist" onMouseEnter={onFocus}>
         {e.current_version?.has_snapshot ? (
           <Link href={href} className="block h-full w-full"><ProjectThumb versionId={e.current_version.id} className="h-full w-full" /></Link>
-        ) : geometry && materials && design && index < 6 ? (
-          <LazyViewer geometry={geometry} design={design} materials={materials} view={previewView} interactive={false} className="h-full w-full" />
+        ) : geometry && materials && design ? (
+          <Link href={href} className="block h-full w-full" aria-label={`Open ${e.name} in 3D Studio`}>
+            <ElevationFacadePreview2D geometry={geometry} design={design} materials={materials} view={previewView} className="h-full w-full" />
+          </Link>
         ) : (
           <Link href={href} className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-mist to-beige-100 text-center text-xs text-charcoal-500">
-            <Layers className="size-8 text-charcoal-300" strokeWidth={1.3} />
+            <Layers className="size-8 text-charcoal-500" strokeWidth={1.3} />
             {geometry ? "Open in 3D studio" : "3D preview"}
           </Link>
         )}
-        <span className="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5">
-          <ElevationStatusBadge status={e.status} />
-          {design?.design_language && <Badge tone="bronze">{design.design_language}</Badge>}
-        </span>
-        <span className="pointer-events-none absolute right-3 top-3 flex flex-col items-end gap-1">
-          {e.structure_outdated ? (
-            <Badge tone="warning" title="A newer structure version was confirmed">Older structure</Badge>
-          ) : e.requires_review ? (
-            <Badge tone="warning" title="Draft structural edits exist ahead of this elevation's structure version">Needs review</Badge>
-          ) : (
-            <Badge tone="success">Structure compatible</Badge>
-          )}
-          {reviewCount > 0 && <Badge tone="info" title={design?.structural_review_notes?.join(" ")}>Review noted</Badge>}
-        </span>
+        <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-1.5">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+            <ElevationStatusBadge status={e.status} />
+            {design?.design_language && (
+              <Badge tone="bronze" className="max-w-full truncate">
+                {design.design_language}
+              </Badge>
+            )}
+          </div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
+            {e.structure_outdated ? (
+              <Badge tone="warning" title="A newer structure version was confirmed">Older structure</Badge>
+            ) : e.requires_review ? (
+              <Badge tone="warning" title="Draft structural edits exist ahead of this elevation's structure version">Needs review</Badge>
+            ) : (
+              <Badge tone="success">Structure compatible</Badge>
+            )}
+            {reviewCount > 0 && <Badge tone="info" title={design?.structural_review_notes?.join(" ")}>Review noted</Badge>}
+          </div>
+        </div>
       </div>
       <div className="flex flex-1 flex-col justify-between p-4">
         <div className="space-y-1.5">
@@ -116,7 +125,7 @@ function ElevationCard({ e, index, materials, geometry, previewView, selected, f
   );
 }
 
-function GenerateModal({ open, onClose, onDone, styles, materials, isPreliminary }: {
+export function GenerateModal({ open, onClose, onDone, styles, materials, isPreliminary }: {
   open: boolean; onClose: () => void; onDone: () => void; styles: StyleInfo[]; materials: Material[] | undefined; isPreliminary?: boolean;
 }) {
   const { project } = useProject();
@@ -173,10 +182,60 @@ function GenerateModal({ open, onClose, onDone, styles, materials, isPreliminary
   const byCat = (cat: string) => materials?.filter((m) => m.category === cat) ?? [];
   const wallMats = [...byCat("paint"), ...byCat("texture"), ...byCat("stone"), ...byCat("concrete"), ...byCat("cladding")];
 
+  const disabledReason = !picked.length
+    ? "Select at least one style above to generate."
+    : isPreliminary && !acceptPrelim
+      ? "Tick the preliminary confirmation box above to enable generation."
+      : null;
+
   return (
     <Modal open={open} onClose={busy ? () => {} : onClose} size="lg" title="Generate elevation concepts"
       description={isPreliminary ? "Preliminary draft mode: designs are marked as unverified estimates until you confirm the structure." : "Each concept is built on the confirmed structure: floors, openings and dimensions stay exactly as confirmed."}
-      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button variant="accent" icon={<Sparkles className="size-4" />} loading={busy} disabled={!picked.length || (!!isPreliminary && !acceptPrelim)} onClick={start}>Generate {count} concepts</Button></>}>
+      footer={
+        !job && (
+          <div className="flex w-full flex-col gap-3">
+            {isPreliminary && (
+              <div
+                data-testid="preliminary-confirmation-bar"
+                className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-left"
+              >
+                <p className="text-xs font-semibold text-amber-950">
+                  Structure dimensions are preliminary estimates — tick below to generate draft concepts.
+                </p>
+                <div className="mt-1.5">
+                  <Checkbox
+                    label={<span className="text-xs font-medium text-amber-950">I understand these dimensions are preliminary estimates and want to generate draft concepts anyway</span>}
+                    checked={acceptPrelim}
+                    onChange={setAcceptPrelim}
+                  />
+                </div>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {disabledReason ? (
+                <p className="text-xs font-medium text-amber-800" data-testid="generate-disabled-hint">
+                  {disabledReason}
+                </p>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+                <Button
+                  variant="accent"
+                  icon={<Sparkles className="size-4" />}
+                  loading={busy}
+                  disabled={!picked.length || (!!isPreliminary && !acceptPrelim)}
+                  title={disabledReason ?? undefined}
+                  onClick={start}
+                >
+                  Generate {count} concept{count === 1 ? "" : "s"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )
+      }>
       {job ? (
         <div className="space-y-3 py-6 text-center">
           <p className="text-sm font-medium">{job.status === "queued" ? "Waiting for a worker…" : "Generating designs…"}</p>
@@ -220,11 +279,6 @@ function GenerateModal({ open, onClose, onDone, styles, materials, isPreliminary
             </div>
           </details>
           <Field label="Design notes" htmlFor="g_notes" hint="Saved with the request for reference"><Textarea id="g_notes" value={notes} onChange={(e) => setNotes(e.target.value)} className="min-h-[60px]" placeholder="e.g. customer likes warm stone and teak" /></Field>
-          {isPreliminary && (
-            <Notice tone="warning" title="Structure dimensions unconfirmed">
-              <Checkbox label="I understand these dimensions are preliminary estimates and want to generate draft concepts anyway" checked={acceptPrelim} onChange={setAcceptPrelim} />
-            </Notice>
-          )}
           <Notice>The generator is a geometry-aware, rule-based design engine: it places fins, cladding, frames, jaalis and other elements only in wall areas that do not cover your confirmed openings. Photoreal AI renders can be added per design in the 3D workspace when an image provider is configured.</Notice>
         </div>
       )}
@@ -235,12 +289,14 @@ function GenerateModal({ open, onClose, onDone, styles, materials, isPreliminary
 export function ElevationGallery() {
   const { project, canEdit, reload: reloadProject } = useProject();
   const router = useRouter();
+  const toast = useToast();
   const materials = useMaterials();
   const [tab, setTab] = useState<"all" | "favorites" | "shared" | "approved">("all");
   const [selected, setSelected] = useState<string[]>([]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [previewView, setPreviewView] = useState<ViewPreset>("perspective");
   const [generate, setGenerate] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const list = useAsync(() => api.elevations.list(project.id), [project.id]);
   const structure = useAsync(() => api.structures.get(project.id), [project.id]);
   const styles = useAsync(() => (canEdit ? api.elevations.styles() : Promise.resolve([])), [canEdit]);
@@ -262,6 +318,20 @@ export function ElevationGallery() {
   const focused = filtered.find((x) => x.id === focusedId) ?? filtered[0] ?? null;
 
   const reload = async () => { await list.reload(); void reloadProject(); };
+
+  const exportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      await downloadUrl(
+        api.projects.exportPdfUrl(project.id, selected.length >= 2 ? selected : undefined),
+        `${project.name.replace(/[^\w-]+/g, "_")}_elevations.pdf`,
+      );
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   if (list.error) return <ErrorState error={list.error} onRetry={list.reload} />;
   const confirmedGeometry = confirmedId ? structure.data?.current?.geometry : (hasDraftModel ? structure.data?.current?.geometry : null);
@@ -289,10 +359,16 @@ export function ElevationGallery() {
         ]} />
         <div className="flex flex-wrap gap-2">
           {filtered.length > 0 && (
-            <a href={api.projects.exportPdfUrl(project.id, selected.length >= 2 ? selected : undefined)} target="_blank" rel="noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-btn)] border border-line bg-white px-3 text-xs font-medium text-charcoal hover:bg-mist">
-              <Download className="size-3.5" />Export PDF
-            </a>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={exportingPdf}
+              icon={<Download className="size-3.5" />}
+              className="h-9 rounded-[var(--radius-btn)] px-3 text-xs"
+              onClick={() => void exportPdf()}
+            >
+              Export PDF
+            </Button>
           )}
           {filtered.length >= 2 && (
             <Button variant="ghost" size="sm" onClick={() => router.push(`/projects/${project.id}/compare?ids=${filtered.slice(0, 6).map((x) => x.id).join(",")}`)}>
@@ -335,8 +411,8 @@ export function ElevationGallery() {
             </Card>
           )}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((e, index) => (
-              <ElevationCard key={e.id} e={e} index={index} materials={materials} geometry={confirmedGeometry ?? null} previewView={previewView} canEdit={canEdit}
+            {filtered.map((e) => (
+              <ElevationCard key={e.id} e={e} materials={materials} geometry={confirmedGeometry ?? null} previewView={previewView} canEdit={canEdit}
                 focused={focused?.id === e.id} onFocus={() => setFocusedId(e.id)}
                 selected={selected.includes(e.id)} onSelect={(v) => setSelected(v ? [...selected, e.id].slice(-6) : selected.filter((x) => x !== e.id))}
                 onChanged={reload} />
@@ -348,7 +424,7 @@ export function ElevationGallery() {
         <GenerateModal open={generate} onClose={() => setGenerate(false)} onDone={reload} styles={styles.data} materials={materials} isPreliminary={!confirmedId} />
       )}
       {!canEdit && list.data && list.data.length > 0 && (
-        <p className="mt-6 text-xs text-charcoal-300">Open a design to explore it in 3D, request changes, or approve it. Concept designs are not construction documents.</p>
+        <p className="mt-6 text-xs text-charcoal-500">Open a design to explore it in 3D, request changes, or approve it. Concept designs are not construction documents.</p>
       )}
     </div>
   );

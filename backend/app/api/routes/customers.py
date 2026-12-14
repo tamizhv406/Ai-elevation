@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.routes.auth import issue_one_time_token
-from app.api.serializers import customer_out, project_out
+from app.api.serializers import customer_out, customers_out, projects_out
 from app.core.config import get_settings
 from app.core.deps import require_designer
 from app.core.errors import AppError, conflict, not_found
@@ -42,7 +42,7 @@ def list_customers(q: str | None = Query(None, max_length=100), page: int = Quer
     col = getattr(Customer, sort.lstrip("-"))
     query = query.order_by(col.desc() if sort.startswith("-") else col.asc())
     items = db.scalars(query.offset((page - 1) * page_size).limit(page_size)).all()
-    return Page(items=[customer_out(db, c) for c in items], total=total, page=page, page_size=page_size)
+    return Page(items=customers_out(db, items), total=total, page=page, page_size=page_size)
 
 
 @router.post("", response_model=CustomerOut, status_code=201)
@@ -107,7 +107,7 @@ def customer_history(customer_id: str, user: User = Depends(require_designer), d
                           .where(Elevation.project_id.in_([p.id for p in projects])).order_by(Approval.created_at.desc())).all()
         decisions = [{"id": a.id, "elevation_id": e.id, "elevation_name": e.name, "project_id": e.project_id,
                       "decision": a.decision, "note": a.note, "created_at": a.created_at} for a, e in rows]
-    return {"customer": customer_out(db, c), "projects": [project_out(db, p) for p in projects], "decisions": decisions}
+    return {"customer": customer_out(db, c), "projects": projects_out(db, projects), "decisions": decisions}
 
 
 @router.post("/{customer_id}/invite", response_model=MessageOut)

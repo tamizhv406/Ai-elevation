@@ -12,7 +12,7 @@ export function ProjectThumb({ versionId, className }: { versionId: string | nul
   if (!versionId || failed) {
     return (
       <div className={`flex items-center justify-center bg-gradient-to-br from-mist to-beige-100 ${className}`}>
-        <Building className="size-10 text-charcoal-300" strokeWidth={1.2} />
+        <Building className="size-10 text-charcoal-500" strokeWidth={1.2} />
       </div>
     );
   }
@@ -30,7 +30,7 @@ export function ProjectCard({ p }: { p: Project }) {
           <ProjectStatusBadge status={p.status} />
         </div>
         <p className="mt-1 truncate text-[13px] text-charcoal-500">{p.customer_name ?? p.designer_name ?? "No customer"} · {p.location ?? BUILDING_TYPE_LABEL[p.building_type]}</p>
-        <div className="mt-3 flex items-center justify-between text-xs text-charcoal-300">
+        <div className="mt-3 flex items-center justify-between text-xs text-charcoal-500">
           <span className="inline-flex items-center gap-1"><Layers className="size-3.5" />{p.elevation_count} design{p.elevation_count === 1 ? "" : "s"} · {p.floors} floor{p.floors > 1 ? "s" : ""}</span>
           <span>Updated {timeAgo(p.updated_at)}</span>
         </div>

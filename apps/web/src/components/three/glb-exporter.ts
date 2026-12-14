@@ -84,7 +84,8 @@ export function validateGlbBuffer(buffer: ArrayBuffer): GlbValidationSummary {
   const jsonText = new TextDecoder("utf-8").decode(new Uint8Array(buffer, 20, jsonLen));
   const doc = JSON.parse(jsonText) as {
     asset?: { version?: string; extras?: Record<string, unknown> };
-    nodes?: { name?: string }[];
+    scenes?: { name?: string; extras?: Record<string, unknown> }[];
+    nodes?: { name?: string; extras?: Record<string, unknown> }[];
     meshes?: unknown[];
     materials?: unknown[];
     buffers?: { byteLength?: number }[];
@@ -103,6 +104,14 @@ export function validateGlbBuffer(buffer: ArrayBuffer): GlbValidationSummary {
       throw new Error("Invalid GLB binary: corrupt or empty BIN chunk");
     }
   }
+  const readSchemaVersion = (extras?: Record<string, unknown>) =>
+    typeof extras?.schemaVersion === "string" ? extras.schemaVersion : null;
+  const schemaVersion =
+    readSchemaVersion(doc.asset?.extras) ??
+    doc.scenes?.map((s) => readSchemaVersion(s.extras)).find((v): v is string => v !== null) ??
+    readSchemaVersion(nodes.find((n) => n.name === "HomeScene")?.extras) ??
+    nodes.map((n) => readSchemaVersion(n.extras)).find((v): v is string => v !== null) ??
+    null;
   const names = nodes.map((n) => n.name).filter((n): n is string => Boolean(n));
   return {
     valid: true,
@@ -110,7 +119,7 @@ export function validateGlbBuffer(buffer: ArrayBuffer): GlbValidationSummary {
     nodeCount: nodes.length,
     meshCount: meshes.length,
     materialCount: materials.length,
-    schemaVersion: typeof doc.asset?.extras?.schemaVersion === "string" ? doc.asset.extras.schemaVersion : null,
+    schemaVersion,
     names,
     groups: {
       hasStructure: names.includes("Structure"),
@@ -120,7 +129,7 @@ export function validateGlbBuffer(buffer: ArrayBuffer): GlbValidationSummary {
 }
 
 /** Build a clean export clone expanding InstancedMeshes for universal viewer compatibility without altering live scene. */
-function cloneForExport(
+export function cloneForExport(
   source: THREE.Object3D,
   options?: { homeScene?: HomeScene; includeHidden?: boolean },
 ): { root: THREE.Group; cleanup: () => void } {

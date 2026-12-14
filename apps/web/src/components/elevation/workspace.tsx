@@ -24,19 +24,27 @@ import { useMaterials, useProject } from "@/components/project/context";
 import {
   DEFAULT_LIGHTING, LIGHTING_MOODS, type DragPreviewState, type LightingMood, type LightingState, type ViewerHandle, type ViewPreset,
 } from "@/components/three/building-viewer";
+import {
+  exportElevationToDxf,
+  exportElevationToObj,
+  exportElevationToStl,
+  exportElevationToSvg,
+  type CadView,
+} from "@/components/three/cad-exporter";
 import { exportElevationToGlb, type GlbExportMode } from "@/components/three/glb-exporter";
 import { getCachedSymbolThumbnail, render2DSymbolFallback } from "@/components/three/symbol-thumbnail";
 import { LazyViewer } from "@/components/three/viewer-lazy";
 import {
-  Badge, Button, Checkbox, ElevationStatusBadge, ErrorState, Field, IconButton, Input, Modal, Notice, PageSkeleton, Select, useToast,
+  Badge, Button, Checkbox, ConfirmDialog, ElevationStatusBadge, ErrorState, Field, IconButton, Input, Modal, Notice, PageSkeleton, Select, useToast,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAsync, useRafThrottled } from "@/lib/hooks";
-import { cn, downloadBlob, errorMessage } from "@/lib/utils";
+import { cn, downloadBlob, downloadUrl, errorMessage } from "@/lib/utils";
 import { CommentThread } from "./comments";
 import { CopilotBar } from "./copilot-bar";
 import { DecisionDialog, type DecisionKind } from "./decision";
 import { FacadeAdvisorPanel } from "./facade-advisor";
+import { renderFacade2DSnapshotDataUrl } from "./facade-preview-2d";
 import { PhotorealStudioModal } from "./photoreal-studio";
 import { StyleTransferModal } from "./style-transfer-panel";
 import { ArchitecturalSymbolPicker } from "./symbol-picker";
@@ -483,7 +491,7 @@ export function Workspace() {
   const materials = useMaterials();
   if ((loading && !data) || !materials) return <PageSkeleton />;
   if (error || !data) return <ErrorState error={error} onRetry={reload} />;
-  return <WorkspaceInner key={data.elevation.current_version?.id} detail={data} materials={materials} reload={reload} />;
+  return <WorkspaceInner key={data.elevation.id} detail={data} materials={materials} reload={reload} />;
 }
 
 function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail; materials: Material[]; reload: () => Promise<void> }) {
@@ -494,8 +502,10 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
   const g = detail.structure.geometry;
   const initial = e.current_version!.design;
   const h = useHistory(initial);
+  const { reset: resetHistory } = h;
   const viewer = useRef<ViewerHandle>(null);
   const [viewerReady, setViewerReady] = useState(false);
+  const [viewerFallback, setViewerFallback] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const sideScrollRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<ViewPreset>("perspective");
@@ -539,7 +549,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [copilotPrompt, setCopilotPrompt] = useState("");
   const [copilotScope, setCopilotScope] = useState<CopilotFacadeScope>("front");
-  const [copilotBudget, setCopilotBudget] = useState<CopilotBudgetTier>("standard");
+  const [copilotBudget, setCopilotBudget] = useState<CopilotBudgetTier>(initial.budget ?? "standard");
   const [copilotLoading, setCopilotLoading] = useState(false);
   const [recentPrompts, setRecentPrompts] = useState<string[]>([]);
   const [copilotPreview, setCopilotPreview] = useState<{
@@ -553,7 +563,37 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
   const [advisorClimate, setAdvisorClimate] = useState<ClimateZone>("hot_humid");
   const [photorealOpen, setPhotorealOpen] = useState(false);
   const [photorealSnapshot, setPhotorealSnapshot] = useState<string | null>(null);
+  const [photorealDepthMap, setPhotorealDepthMap] = useState<string | null>(null);
+  const [photorealNormalMap, setPhotorealNormalMap] = useState<string | null>(null);
   const [photorealCapturing, setPhotorealCapturing] = useState(false);
+  const [pendingDiscard, setPendingDiscard] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+
+  const currentVersionId = e.current_version?.id ?? null;
+  const syncedVersionRef = useRef<string | null>(currentVersionId);
+  useEffect(() => {
+    if (syncedVersionRef.current !== currentVersionId) {
+      syncedVersionRef.current = currentVersionId;
+      resetHistory(initial);
+      setViewingVersion(null);
+      setCopilotPreview(null);
+      void api.comments.list(project.id, e.id).then(setComments).catch(() => {});
+    }
+  }, [currentVersionId, initial, resetHistory, project.id, e.id]);
+
+  useEffect(() => {
+    if (!h.dirty) return;
+    const onBeforeUnload = (ev: BeforeUnloadEvent) => {
+      ev.preventDefault();
+      ev.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [h.dirty]);
 
   const shownDesign = useMemo(() => {
     if (viewingVersion) return detail.versions.find((v) => v.id === viewingVersion)?.design ?? h.design;
@@ -595,6 +635,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
           prompt: text,
           current_design: baselineDesign,
           facade_scope: copilotScope,
+          budget: copilotBudget,
           budget_tier: copilotBudget,
         });
         setRecentPrompts((prev) => pushRecentCopilotPrompt(prev, text));
@@ -660,8 +701,21 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
     setCopilotPreview(null);
   }, [copilotPreview]);
 
-  const captureCleanSnapshotDataUrl = useCallback(async (): Promise<string | null> => {
-    if (!viewer.current || !viewerReady) {
+  const captureCleanMaps = useCallback(async (): Promise<{
+    snapshotDataUrl: string;
+    depthImageBase64: string | null;
+    normalImageBase64: string | null;
+  } | null> => {
+    if (viewerFallback || !viewer.current || !viewerReady) {
+      if (viewerFallback) {
+        const fallbackUrl = await renderFacade2DSnapshotDataUrl(g, shownDesign, materials, view, lighting);
+        if (fallbackUrl) {
+          setPhotorealSnapshot(fallbackUrl);
+          setPhotorealDepthMap(null);
+          setPhotorealNormalMap(null);
+          return { snapshotDataUrl: fallbackUrl, depthImageBase64: null, normalImageBase64: null };
+        }
+      }
       toast.error("The 3D view is still loading — try again in a moment");
       return null;
     }
@@ -671,22 +725,23 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     }
     try {
-      const blob = await viewer.current.capture(1);
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result ?? ""));
-        reader.onerror = () => reject(new Error("Could not encode snapshot"));
-        reader.readAsDataURL(blob);
-      });
-      setPhotorealSnapshot(dataUrl);
-      return dataUrl;
+      const maps = await viewer.current.captureConditioningMaps();
+      setPhotorealSnapshot(maps.snapshotDataUrl);
+      setPhotorealDepthMap(maps.depthImageBase64);
+      setPhotorealNormalMap(maps.normalImageBase64);
+      return maps;
     } catch (err) {
       toast.error(errorMessage(err));
       return null;
     } finally {
       if (prevSelected) setSelected(prevSelected);
     }
-  }, [viewerReady, selected, toast]);
+  }, [viewerFallback, viewerReady, selected, toast, g, shownDesign, materials, view, lighting]);
+
+  const captureCleanSnapshotDataUrl = useCallback(async (): Promise<string | null> => {
+    const maps = await captureCleanMaps();
+    return maps?.snapshotDataUrl ?? null;
+  }, [captureCleanMaps]);
 
   const openPhotorealStudio = useCallback(async () => {
     if (photorealCapturing) return;
@@ -941,6 +996,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
       setSummary("");
       setResolves("");
       await reload();
+      await loadComments();
       toast.success(`Saved version ${v.version_number}`);
       void reloadProject();
     } catch (err) {
@@ -1050,6 +1106,64 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
       toast.success(
         `Exported ${(res.summary.byteLength / 1024).toFixed(1)} KB · ${res.summary.meshCount} meshes (${mode === "combined" ? "Structure + ElevationDesign" : "Structure only"})`,
       );
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function exportCadFormat(format: "obj" | "stl" | "dxf" | "dxf-3d" | "svg-elevation" | "svg-section") {
+    if (busy === "cad") return;
+    setBusy("cad");
+    try {
+      const shownVer = viewingVersion
+        ? detail.versions.find((v) => v.id === viewingVersion)?.version_number
+        : e.current_version?.version_number;
+      const hs = structureToHomeScene(
+        g,
+        {
+          projectId: project.id,
+          projectName: project.name,
+          versionId: detail.structure.id,
+          versionNumber: detail.structure.version_number,
+        },
+        shownDesign,
+      );
+      const baseOpts = {
+        homeScene: hs,
+        geometry: g,
+        design: shownDesign,
+        materials,
+        mode: "combined" as const,
+        includeHidden: includeHiddenGlb,
+        projectName: project.name,
+        elevationName: e.name,
+        versionNumber: shownVer ?? detail.structure.version_number,
+      };
+      const activeCadView: CadView =
+        view === "back" ? "rear" : view === "left" || view === "right" || view === "top" ? view : "front";
+      const result =
+        format === "obj"
+          ? exportElevationToObj(baseOpts)
+          : format === "stl"
+            ? exportElevationToStl(baseOpts)
+            : format === "dxf"
+              ? exportElevationToDxf({ ...baseOpts, view: activeCadView })
+              : format === "dxf-3d"
+                ? exportElevationToDxf({ ...baseOpts, view: "3d" })
+                : format === "svg-section"
+                  ? exportElevationToSvg({ ...baseOpts, view: "section" })
+                  : exportElevationToSvg({ ...baseOpts, view: activeCadView });
+
+      const blobUrl = URL.createObjectURL(result.blob);
+      try {
+        await downloadUrl(blobUrl, result.filename);
+      } finally {
+        URL.revokeObjectURL(blobUrl);
+      }
+      setGlbMenuOpen(false);
+      toast.success(`Exported ${result.filename}`);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -1477,7 +1591,19 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
           {canEdit && (
             <div className="space-y-1.5 border-t border-line pt-3">
               <Button size="sm" variant="secondary" className="w-full justify-start" icon={<RefreshCw className="size-3.5" />} loading={busy === "regen"}
-                onClick={() => act("regen", () => api.elevations.regenerate(e.id), "Regenerated architectural variation")}>Regenerate variant</Button>
+                onClick={() => {
+                  const run = () => void act("regen", () => api.elevations.regenerate(e.id), "Regenerated architectural variation");
+                  if (h.dirty) {
+                    setPendingDiscard({
+                      title: "Discard unsaved changes?",
+                      message: "You have unsaved design edits. Regenerating a new variant will replace the current workspace state.",
+                      confirmLabel: "Regenerate anyway",
+                      onConfirm: run,
+                    });
+                  } else {
+                    run();
+                  }
+                }}>Regenerate variant</Button>
               <Button size="sm" variant="secondary" className="w-full justify-start" icon={<Copy className="size-3.5" />} loading={busy === "dup"}
                 onClick={duplicateDesign}>Duplicate design</Button>
             </div>
@@ -1488,14 +1614,26 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
               <p className="text-xs font-semibold text-charcoal-600">Professional exports</p>
               <Button size="sm" variant="ghost" className="w-full justify-start" icon={<Camera className="size-3.5" />} loading={busy === "allviews"}
                 onClick={exportAllViews}>Export all 5 view PNGs</Button>
-              <a href={api.elevations.scheduleUrl(e.id)} download={`${e.name.replace(/[^\w-]+/g, "_")}_schedule.json`}
-                className="flex h-8 w-full items-center gap-2 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium text-charcoal-600 hover:bg-mist">
-                <Download className="size-3.5" />Download schedule (JSON)
-              </a>
-              <a href={api.projects.exportPdfUrl(project.id, [e.id])} target="_blank" rel="noreferrer"
-                className="flex h-8 w-full items-center gap-2 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium text-charcoal-600 hover:bg-mist">
-                <Download className="size-3.5" />Presentation PDF
-              </a>
+              <Button size="sm" variant="ghost" className="w-full justify-start rounded-[var(--radius-btn)] text-xs font-medium text-charcoal-600" icon={<Download className="size-3.5" />} loading={busy === "schedule"}
+                onClick={() => void act("schedule", () => downloadUrl(api.elevations.scheduleUrl(e.id), `${e.name.replace(/[^\w-]+/g, "_")}_schedule.json`), "Schedule downloaded")}>
+                Download schedule (JSON)
+              </Button>
+              <Button size="sm" variant="ghost" className="w-full justify-start rounded-[var(--radius-btn)] text-xs font-medium text-charcoal-600" icon={<Download className="size-3.5" />} loading={busy === "pdf"}
+                onClick={() => void act("pdf", () => downloadUrl(api.projects.exportPdfUrl(project.id, [e.id]), `${e.name.replace(/[^\w-]+/g, "_")}_presentation.pdf`), "Presentation PDF downloaded")}>
+                Presentation PDF
+              </Button>
+              <Button size="sm" variant="ghost" className="w-full justify-start rounded-[var(--radius-btn)] text-xs font-medium text-charcoal-600" icon={<Download className="size-3.5" />} loading={busy === "cad"}
+                onClick={() => void exportCadFormat("svg-elevation")}>
+                2D Elevation (SVG)
+              </Button>
+              <Button size="sm" variant="ghost" className="w-full justify-start rounded-[var(--radius-btn)] text-xs font-medium text-charcoal-600" icon={<Download className="size-3.5" />} loading={busy === "cad"}
+                onClick={() => void exportCadFormat("svg-section")}>
+                2D Cross-Section (SVG)
+              </Button>
+              <Button size="sm" variant="ghost" className="w-full justify-start rounded-[var(--radius-btn)] text-xs font-medium text-charcoal-600" icon={<Download className="size-3.5" />} loading={busy === "cad"}
+                onClick={() => void exportCadFormat("dxf")}>
+                2D CAD Drawing (DXF)
+              </Button>
             </div>
           )}
         </aside>
@@ -1521,7 +1659,14 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                   size="sm"
                   variant="secondary"
                   loading={photorealCapturing}
-                  disabled={!viewerReady || photorealCapturing}
+                  disabled={(!viewerReady && !viewerFallback) || photorealCapturing}
+                  title={
+                    !viewerReady && !viewerFallback
+                      ? "Waiting for 3D viewport to finish loading"
+                      : viewerFallback
+                        ? "Render photoreal preview from 2D architectural fallback"
+                        : "Render photorealistic view from current 3D angle"
+                  }
                   icon={<Sparkles className="size-3.5 text-bronze" />}
                   onClick={() => void openPhotorealStudio()}
                 >
@@ -1572,6 +1717,65 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                           <span className="text-[11px] text-charcoal-500">Sealed structural shell only</span>
                         </span>
                       </button>
+                      <div className="mt-1 border-t border-line pt-1.5">
+                        <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-charcoal-400">
+                          Multi-Format &amp; 2D CAD
+                        </p>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={busy === "cad"}
+                          onClick={() => void exportCadFormat("obj")}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-mist disabled:opacity-50"
+                        >
+                          <span className="font-medium text-charcoal">Export Wavefront (.obj)</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={busy === "cad"}
+                          onClick={() => void exportCadFormat("stl")}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-mist disabled:opacity-50"
+                        >
+                          <span className="font-medium text-charcoal">Export Binary STL (.stl)</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={busy === "cad"}
+                          onClick={() => void exportCadFormat("dxf")}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-mist disabled:opacity-50"
+                        >
+                          <span className="font-medium text-charcoal">Export 2D CAD (.dxf)</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={busy === "cad"}
+                          onClick={() => void exportCadFormat("dxf-3d")}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-mist disabled:opacity-50"
+                        >
+                          <span className="font-medium text-charcoal">Export 3D CAD (.dxf)</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={busy === "cad"}
+                          onClick={() => void exportCadFormat("svg-elevation")}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-mist disabled:opacity-50"
+                        >
+                          <span className="font-medium text-charcoal">2D Elevation (.svg)</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={busy === "cad"}
+                          onClick={() => void exportCadFormat("svg-section")}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-mist disabled:opacity-50"
+                        >
+                          <span className="font-medium text-charcoal">2D Cross-Section (.svg)</span>
+                        </button>
+                      </div>
                       <div className="mt-1 border-t border-line px-2 py-2">
                         <Checkbox
                           label="Include hidden modules"
@@ -1585,7 +1789,18 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
               )}
               {canEdit ? (
                 <>
-                  {!e.shared && <Button size="sm" variant="secondary" loading={busy === "share"} onClick={() => act("share", () => api.elevations.share(e.id), "Shared with the customer")}>Share with customer</Button>}
+                  {!e.shared && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={busy === "share"}
+                      disabled={!project.customer_id}
+                      title={project.customer_id ? "Share this design option with the customer" : "Assign a customer first"}
+                      onClick={() => act("share", () => api.elevations.share(e.id), "Shared with the customer")}
+                    >
+                      Share with customer
+                    </Button>
+                  )}
                   {(e.status === "approved" || e.status === "rejected") && <Button size="sm" variant="secondary" loading={busy === "reopen"} onClick={() => act("reopen", () => api.elevations.reopen(e.id), "Design reopened")}>Reopen</Button>}
                   <Button size="sm" icon={<Save className="size-4" />} disabled={!h.dirty || !!viewingVersion} onClick={() => setSaveOpen(true)}>Save version</Button>
                 </>
@@ -1638,6 +1853,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
             <LazyViewer
               ref={viewer}
               onReadyChange={setViewerReady}
+              onFallbackChange={setViewerFallback}
               geometry={g}
               design={rafDesign}
               materials={materials}
@@ -1783,21 +1999,21 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
               <ul className="list-disc pl-4">{shownDesign.structural_review_notes.map((n, idx) => <li key={idx}>{n}</li>)}</ul>
             </Notice>
           )}
-          <p className="text-xs text-charcoal-300">Concept design for visualisation. Not an architect-approved construction document.</p>
+          <p className="text-xs text-charcoal-500">Concept design for visualisation. Not an architect-approved construction document.</p>
         </div>
 
         {/* side panel */}
         <aside className="min-w-0 rounded-[var(--radius-card)] border border-line bg-white shadow-[var(--shadow-card)] xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:self-start xl:overflow-hidden">
-          <div role="tablist" className="scroll-thin flex gap-1 overflow-x-auto border-b border-line p-2">
+          <div role="tablist" aria-label="Studio inspector tabs" className="flex flex-wrap gap-1 border-b border-line p-2">
             {panelTabs.map((t) => (
               <button key={t.v} role="tab" aria-selected={tab === t.v} onClick={() => setTab(t.v)} title={t.label}
-                className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium", tab === t.v ? "bg-mist text-charcoal" : "text-charcoal-500 hover:text-charcoal")}>
-                <t.icon className="size-3.5" />{t.label}
+                className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11.5px] font-medium transition-colors", tab === t.v ? "bg-beige-100 text-charcoal ring-1 ring-bronze/35" : "text-charcoal-500 hover:bg-mist hover:text-charcoal")}>
+                <t.icon className="size-3.5 shrink-0" />{t.label}
                 {t.v === "feedback" && openRequests.length > 0 && <span className="rounded-full bg-warning px-1.5 text-[10px] text-white">{openRequests.length}</span>}
               </button>
             ))}
           </div>
-          <div ref={sideScrollRef} className="scroll-thin space-y-3 overflow-y-auto p-4 xl:max-h-[calc(100vh-10rem)]">
+          <div ref={sideScrollRef} className="scroll-thin space-y-3 overflow-y-auto p-4 xl:max-h-[calc(100vh-11.5rem)]">
             {tab === "materials" && (
               <>
                 <div className="flex items-center justify-between gap-2 rounded-lg bg-mist px-2.5 py-2 text-xs">
@@ -1943,7 +2159,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                             <span className={cn("flex min-w-0 items-center gap-1 truncate", el.visible === false && "text-charcoal-400 line-through")}>
                               {el.locked && <Lock className="size-3 shrink-0 text-amber-700" aria-hidden="true" />}
                               <span className="truncate">{label}</span>
-                              <span className="shrink-0 text-charcoal-300">· {el.facade}</span>
+                              <span className="shrink-0 text-charcoal-500">· {el.facade}</span>
                               {invalid && <span className="ml-1 shrink-0 rounded bg-danger/15 px-1 text-[10px] font-semibold text-danger">Overlap</span>}
                             </span>
                             <span className="ml-1.5 shrink-0 text-[11px] text-charcoal-500">{el.width.toFixed(1)}×{el.height.toFixed(1)}m</span>
@@ -2262,7 +2478,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                   <label className="block text-xs text-charcoal-500">Intensity
                     <input type="range" min={0} max={3} step={0.1} disabled={readOnly} value={shownDesign.lighting.intensity} onChange={(ev) => h.set((d) => { d.lighting.intensity = Number(ev.target.value); return d; })} className="mt-1 w-full accent-bronze" />
                   </label>
-                  <p className="text-xs text-charcoal-300">Switch the viewer to night view to preview lighting.</p>
+                  <p className="text-xs text-charcoal-500">Switch the viewer to night view to preview lighting.</p>
                 </div>
                 <div className="space-y-2 rounded-xl border border-line p-3">
                   <p className="flex items-center gap-1.5 text-[13px] font-medium"><Sparkles className="size-4 text-bronze" />AI photoreal concept</p>
@@ -2285,7 +2501,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                     <li key={v.id} className={cn("rounded-xl border p-3", isCurrent ? "border-bronze/50 bg-beige-100/30" : "border-line")}>
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-[13px] font-medium">Version {v.version_number} {isCurrent && <Badge tone="bronze">Current</Badge>}</p>
-                        <span className="text-xs text-charcoal-300">{formatDateTime(v.created_at)}</span>
+                        <span className="text-xs text-charcoal-500">{formatDateTime(v.created_at)}</span>
                       </div>
                       <p className="mt-1 text-xs text-charcoal-500">{v.change_summary ?? "—"}</p>
                       {change && (Object.keys(change.diff.zones).length > 0 || change.diff.other.length > 0 || change.diff.elements_added.length > 0 || change.diff.elements_changed.length > 0) && (
@@ -2301,11 +2517,25 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                       )}
                       {v.has_concept && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <a href={api.elevations.conceptUrl(v.id)} target="_blank" rel="noreferrer"><img src={api.elevations.conceptUrl(v.id)} alt="AI concept preview" className="mt-2 rounded-lg" /><span className="text-[11px] text-charcoal-300">AI concept preview — illustrative only</span></a>
+                        <a href={api.elevations.conceptUrl(v.id)} target="_blank" rel="noreferrer"><img src={api.elevations.conceptUrl(v.id)} alt="AI concept preview" className="mt-2 rounded-lg" /><span className="text-[11px] text-charcoal-500">AI concept preview — illustrative only</span></a>
                       )}
                       <div className="mt-2 flex gap-2">
                         {!isCurrent && <Button size="sm" variant="ghost" onClick={() => setViewingVersion(viewingVersion === v.id ? null : v.id)}>{viewingVersion === v.id ? "Hide" : "View"}</Button>}
-                        {!isCurrent && canEdit && <Button size="sm" variant="ghost" loading={busy === `restore${v.id}`} onClick={() => act(`restore${v.id}`, () => api.elevations.restore(e.id, v.id), `Restored version ${v.version_number}`)}>Restore</Button>}
+                        {!isCurrent && canEdit && (
+                          <Button size="sm" variant="ghost" loading={busy === `restore${v.id}`} onClick={() => {
+                            const run = () => void act(`restore${v.id}`, () => api.elevations.restore(e.id, v.id), `Restored version ${v.version_number}`);
+                            if (h.dirty) {
+                              setPendingDiscard({
+                                title: "Discard unsaved changes?",
+                                message: `You have unsaved edits. Restoring version ${v.version_number} will replace your current unsaved changes.`,
+                                confirmLabel: `Restore v${v.version_number}`,
+                                onConfirm: run,
+                              });
+                            } else {
+                              run();
+                            }
+                          }}>Restore</Button>
+                        )}
                       </div>
                     </li>
                   );
@@ -2389,7 +2619,10 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                   : "daylight"
             }
             sourceDataUrl={photorealSnapshot}
+            depthImageBase64={photorealDepthMap}
+            normalImageBase64={photorealNormalMap}
             onRecapture={captureCleanSnapshotDataUrl}
+            onRecaptureMaps={captureCleanMaps}
           />
         )}
       </div>
@@ -2400,15 +2633,56 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-charcoal-500">Generated variations on {project.name} ({siblings.data.length})</p>
             <div className="flex gap-2">
-              <Link href={`/projects/${project.id}/compare?ids=${siblings.data.slice(0, 6).map((x) => x.id).join(",")}`} className="text-xs font-medium text-bronze hover:underline">
+              <Link
+                href={`/projects/${project.id}/compare?ids=${siblings.data.slice(0, 6).map((x) => x.id).join(",")}`}
+                onClick={(ev) => {
+                  if (!h.dirty) return;
+                  ev.preventDefault();
+                  const href = `/projects/${project.id}/compare?ids=${siblings.data!.slice(0, 6).map((x) => x.id).join(",")}`;
+                  setPendingDiscard({
+                    title: "Leave with unsaved changes?",
+                    message: "You have unsaved edits in the 3D workspace. Leave without saving?",
+                    confirmLabel: "Leave page",
+                    onConfirm: () => router.push(href),
+                  });
+                }}
+                className="text-xs font-medium text-bronze hover:underline"
+              >
                 Compare variations ({Math.min(6, siblings.data.length)}) →
               </Link>
-              <Link href={`/projects/${project.id}/elevations`} className="text-xs text-charcoal-500 hover:underline">All designs</Link>
+              <Link
+                href={`/projects/${project.id}/elevations`}
+                onClick={(ev) => {
+                  if (!h.dirty) return;
+                  ev.preventDefault();
+                  const href = `/projects/${project.id}/elevations`;
+                  setPendingDiscard({
+                    title: "Leave with unsaved changes?",
+                    message: "You have unsaved edits in the 3D workspace. Leave without saving?",
+                    confirmLabel: "Leave page",
+                    onConfirm: () => router.push(href),
+                  });
+                }}
+                className="text-xs text-charcoal-500 hover:underline"
+              >All designs</Link>
             </div>
           </div>
           <div className="flex gap-3 overflow-x-auto pb-1">
             {siblings.data.map((svItem) => (
-              <Link key={svItem.id} href={`/projects/${project.id}/elevations/${svItem.id}`}
+              <Link
+                key={svItem.id}
+                href={`/projects/${project.id}/elevations/${svItem.id}`}
+                onClick={(ev) => {
+                  if (!h.dirty || svItem.id === e.id) return;
+                  ev.preventDefault();
+                  const href = `/projects/${project.id}/elevations/${svItem.id}`;
+                  setPendingDiscard({
+                    title: "Switch design with unsaved changes?",
+                    message: `You have unsaved edits on “${e.name}”. Switch to “${svItem.name}” without saving?`,
+                    confirmLabel: "Switch design",
+                    onConfirm: () => router.push(href),
+                  });
+                }}
                 className={cn("w-48 shrink-0 rounded-xl border p-2.5 text-left transition-colors",
                   svItem.id === e.id ? "border-bronze bg-beige-100/50" : "border-line hover:border-charcoal-300")}>
                 <p className="truncate text-xs font-medium text-charcoal">{svItem.name}</p>
@@ -2528,6 +2802,20 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
         </div>,
         document.body,
       )}
+
+      <ConfirmDialog
+        open={!!pendingDiscard}
+        onClose={() => setPendingDiscard(null)}
+        danger
+        title={pendingDiscard?.title ?? "Discard unsaved changes?"}
+        confirmLabel={pendingDiscard?.confirmLabel ?? "Continue"}
+        message={pendingDiscard?.message ?? "You have unsaved changes."}
+        onConfirm={() => {
+          const fn = pendingDiscard?.onConfirm;
+          setPendingDiscard(null);
+          fn?.();
+        }}
+      />
     </div>
   );
 }

@@ -10,7 +10,7 @@ import {
   AlertTriangle, Box, CheckCircle2, Download, Eye, History, Lock, Maximize2, Minimize2, Plus, RefreshCw, RotateCcw,
   Ruler, Save, Sparkles, Trash2, Wand2,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_LIGHTING, type ViewPreset, type ViewerHandle } from "@/components/three/building-viewer";
 import { LazyViewer } from "@/components/three/viewer-lazy";
 import {
@@ -133,7 +133,7 @@ function ScalarRow({
       </td>
       <td className="py-2 pr-1">
         {!readOnly && onSourceChange ? (
-          <select aria-label={`${label} source`} className="h-7 w-[82px] rounded-md border border-line bg-white px-1 text-[11px]"
+          <select aria-label={`${label} source`} className="h-7 w-[84px] rounded-md border border-line bg-white px-1 text-[11px]"
             value={resolvedSource}
             onChange={(e) => onSourceChange(e.target.value as DimensionSourceType)}>
             <option value="measured">Measured</option>
@@ -144,7 +144,7 @@ function ScalarRow({
           </select>
         ) : <span className="text-xs capitalize text-charcoal-600">{resolvedSource.replace("_", " ")}</span>}
       </td>
-      <td className="py-2 pr-1.5"><StatusPill s={verStatus} /></td>
+      <td className="py-2 pr-1 whitespace-nowrap"><StatusPill s={verStatus} /></td>
       <td className="py-2 text-right">{!readOnly && <Checkbox label={<span className="sr-only">Confirmed</span>} checked={provenance === "user_confirmed"} onChange={onConfirm} />}</td>
     </tr>
   );
@@ -193,6 +193,18 @@ export function StructureReview() {
   const [rebuildError, setRebuildError] = useState<string | null>(null);
   const [prelimPromptMissing, setPrelimPromptMissing] = useState<string[] | null>(null);
   const [confirmRestoreId, setConfirmRestoreId] = useState<string | null>(null);
+  const [confirmResetFromPlan, setConfirmResetFromPlan] = useState(false);
+  const [pendingVersionId, setPendingVersionId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
 
   const dimsRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -373,6 +385,7 @@ export function StructureReview() {
         : await api.structures.confirm(version!.id);
       toast.success(confirm ? `Structure v${v.version_number} confirmed` : `Saved as draft v${v.version_number}`);
       setVersionId(v.id);
+      setDirty(false);
       setNotes("");
       await summary.reload();
       void reloadProject();
@@ -528,7 +541,16 @@ export function StructureReview() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {summary.data.versions.length > 1 && (
-              <Select aria-label="Structure version" value={versionId ?? ""} onChange={(e) => void loadVersion(e.target.value)} className="h-9 w-44 text-[13px]">
+              <Select
+                aria-label="Structure version"
+                value={versionId ?? ""}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  if (dirty) setPendingVersionId(nextId);
+                  else void loadVersion(nextId);
+                }}
+                className="h-9 w-44 text-[13px]"
+              >
                 {summary.data.versions.map((v) => <option key={v.id} value={v.id}>v{v.version_number} — {v.status}</option>)}
               </Select>
             )}
@@ -542,7 +564,7 @@ export function StructureReview() {
                 <Button size="sm" variant="secondary" icon={<RefreshCw className="size-3.5" />} onClick={() => void executeRebuild3D(false, true)}>
                   Rebuild 3D
                 </Button>
-                <Button size="sm" variant="ghost" title="Discard stale manual edits and reconstruct fresh from uploaded blueprint inputs" onClick={() => void executeRebuild3D(true, false)}>
+                <Button size="sm" variant="ghost" title="Discard stale manual edits and reconstruct fresh from uploaded blueprint inputs" onClick={() => setConfirmResetFromPlan(true)}>
                   Reset from plan
                 </Button>
               </>
@@ -605,7 +627,7 @@ export function StructureReview() {
       </Card>
 
       {/* CORE 3-COLUMN WORKSPACE: LEFT (Inputs/Floors) | CENTER (2D Editor + 3D Preview) | RIGHT (Properties) */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[228px_minmax(0,1.08fr)_minmax(0,1.02fr)]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[210px_minmax(0,1fr)_minmax(415px,0.96fr)]">
         {/* SECTION B – BUILDING INPUTS AND FLOOR NAVIGATION */}
         <div className="min-w-0 space-y-4">
           <Card>
@@ -899,14 +921,14 @@ export function StructureReview() {
                   <option value="mm">mm</option>
                 </Select>
               } />
-            <div className="scroll-thin -mx-1 overflow-x-auto">
-              <table className="w-full min-w-[360px]">
+            <div className="overflow-x-auto">
+              <table className="w-full">
                 <thead>
                   <tr className="border-b border-line text-left text-[11px] font-medium text-charcoal-400">
                     <th className="py-1 pr-1.5">Dimension</th>
                     <th className="py-1 pr-1.5">Value</th>
-                    <th className="py-1 pr-1.5">Source</th>
-                    <th className="py-1 pr-1.5">Status</th>
+                    <th className="py-1 pr-1">Source</th>
+                    <th className="py-1 pr-1">Status</th>
                     <th className="py-1 text-right">Confirm</th>
                   </tr>
                 </thead>
@@ -1356,6 +1378,35 @@ export function StructureReview() {
             await summary.reload();
             void reloadProject();
           } catch (e) { toast.error(errorMessage(e)); }
+        }}
+      />
+
+      {/* Reset from plan Confirm Dialog */}
+      <ConfirmDialog
+        open={confirmResetFromPlan}
+        onClose={() => setConfirmResetFromPlan(false)}
+        danger
+        title="Reset structure from uploaded plan?"
+        confirmLabel="Reset from plan"
+        message="This will discard any manual dimension, footprint, wall, and opening edits and reconstruct the structure fresh from your uploaded floor plan inputs."
+        onConfirm={() => {
+          setConfirmResetFromPlan(false);
+          void executeRebuild3D(true, false);
+        }}
+      />
+
+      {/* Discard unsaved edits on version switch */}
+      <ConfirmDialog
+        open={!!pendingVersionId}
+        onClose={() => setPendingVersionId(null)}
+        danger
+        title="Discard unsaved changes?"
+        confirmLabel="Discard and switch"
+        message="You have unsaved structural edits. Switching to another version will discard them."
+        onConfirm={() => {
+          const nextId = pendingVersionId;
+          setPendingVersionId(null);
+          if (nextId) void loadVersion(nextId);
         }}
       />
     </div>

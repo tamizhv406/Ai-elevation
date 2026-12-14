@@ -68,7 +68,7 @@ function UserMenu() {
           <span className="block text-[13px] font-medium leading-tight text-charcoal">{user.full_name}</span>
           <span className="block text-[11px] capitalize leading-tight text-charcoal-500">{user.role}</span>
         </span>
-        <ChevronDown className="size-4 text-charcoal-300" />
+        <ChevronDown className="size-4 text-charcoal-500" />
       </button>
       {open && (
         <div role="menu" className="absolute right-0 z-40 mt-2 w-56 rounded-xl border border-line bg-white p-1.5 shadow-[var(--shadow-pop)]">
@@ -118,6 +118,33 @@ export function AppShell({ children }: { children: ReactNode }) {
   const drawer = drawerPath === path;
   const setDrawer = (open: boolean) => setDrawerPath(open ? path : null);
   const [unread, setUnread] = useState(0);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const openMenuBtnRef = useRef<HTMLButtonElement>(null);
+  const wasDrawerOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (drawer) {
+      wasDrawerOpenRef.current = true;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") setDrawerPath(null);
+      };
+      document.addEventListener("keydown", onKeyDown);
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      const focusTimer = setTimeout(() => {
+        drawerRef.current?.querySelector<HTMLElement>("a, button")?.focus();
+      }, 30);
+      return () => {
+        clearTimeout(focusTimer);
+        document.removeEventListener("keydown", onKeyDown);
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+    if (wasDrawerOpenRef.current) {
+      wasDrawerOpenRef.current = false;
+      openMenuBtnRef.current?.focus();
+    }
+  }, [drawer]);
 
   useEffect(() => {
     if (!loading && !user) router.replace(`/login?next=${encodeURIComponent(path)}`);
@@ -134,8 +161,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("aes:notifications", pollUnread);
   }, [pollUnread]);
 
-  // The page segment is always rendered (hidden until the session is known) so Next.js can prerender and
-  // validate every route for instant navigation; pages also start loading their data in parallel.
+  // Gate protected page content on confirmed authentication so unauthenticated renders don't mount or fetch.
   const ready = !loading && !!user;
 
   const sidebar = (
@@ -163,16 +189,32 @@ export function AppShell({ children }: { children: ReactNode }) {
       {drawer && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-charcoal/50" onClick={() => setDrawer(false)} />
-          <div className="absolute inset-y-0 left-0 w-[270px]">
+          <div
+            ref={drawerRef}
+            id="mobile-nav-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="absolute inset-y-0 left-0 w-[270px]"
+          >
             {sidebar}
-            <button aria-label="Close menu" onClick={() => setDrawer(false)} className="absolute right-3 top-5 text-white/70"><X className="size-5" /></button>
+            <button aria-label="Close menu" onClick={() => setDrawer(false)} className="absolute right-3 top-5 text-white/70 hover:text-white"><X className="size-5" /></button>
           </div>
         </div>
       )}
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-line bg-warm/90 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-2">
-            <button className="rounded-lg p-2 text-charcoal-500 hover:bg-mist lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Menu className="size-5" /></button>
+            <button
+              ref={openMenuBtnRef}
+              className="rounded-lg p-2 text-charcoal-500 hover:bg-mist lg:hidden"
+              aria-label="Open menu"
+              aria-expanded={drawer}
+              aria-controls="mobile-nav-drawer"
+              onClick={() => setDrawer(true)}
+            >
+              <Menu className="size-5" />
+            </button>
             <div className="lg:hidden"><Logo href="/dashboard" /></div>
           </div>
           <div className="flex items-center gap-1">
@@ -187,11 +229,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          {!ready && <div className="flex min-h-[50vh] items-center justify-center"><Spinner label="Loading your workspace" /></div>}
-          <div hidden={!ready}>
-            <VerifyBanner />
-            {children}
-          </div>
+          {!ready ? (
+            <div className="flex min-h-[50vh] items-center justify-center"><Spinner label="Loading your workspace" /></div>
+          ) : (
+            <>
+              <VerifyBanner />
+              {children}
+            </>
+          )}
         </main>
       </div>
     </div>

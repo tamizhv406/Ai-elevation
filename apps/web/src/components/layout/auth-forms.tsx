@@ -71,7 +71,7 @@ export function LoginForm() {
       <p className="mt-6 text-center text-sm text-charcoal-500">
         New designer? <Link href="/register" className="font-medium text-bronze hover:underline">Create an account</Link>
       </p>
-      <p className="mt-2 text-center text-xs text-charcoal-300">Homeowners receive an invitation link from their designer.</p>
+      <p className="mt-2 text-center text-xs text-charcoal-500">Homeowners receive an invitation link from their designer.</p>
     </>
   );
 }
@@ -236,6 +236,8 @@ export function ResetForm() {
   );
 }
 
+const verifyRequests = new Map<string, Promise<unknown>>();
+
 export function VerifyEmail() {
   const params = useSearchParams();
   const token = params.get("token");
@@ -244,9 +246,26 @@ export function VerifyEmail() {
   const [msg, setMsg] = useState("");
   useEffect(() => {
     if (!token) return;
-    api.auth.verifyEmail(token)
-      .then(() => { setState("ok"); void refresh(); })
-      .catch((e) => { setState("error"); setMsg(errorMessage(e)); });
+    let alive = true;
+    let req = verifyRequests.get(token);
+    if (!req) {
+      req = api.auth.verifyEmail(token);
+      verifyRequests.set(token, req);
+    }
+    req
+      .then(() => {
+        if (!alive) return;
+        setState("ok");
+        void refresh();
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setState("error");
+        setMsg(errorMessage(e));
+      });
+    return () => {
+      alive = false;
+    };
   }, [token, refresh]);
   if (!token) return <Notice tone="danger" title="Verification failed">The verification link is missing its token.</Notice>;
   if (state === "working") return <div className="flex items-center gap-3 text-sm text-charcoal-500"><Spinner /> Verifying your email…</div>;

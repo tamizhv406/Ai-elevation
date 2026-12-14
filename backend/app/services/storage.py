@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import time
 import uuid
 from pathlib import Path
 
@@ -49,6 +50,58 @@ class LocalStorage:
             self.path(key).unlink(missing_ok=True)
         except ValueError:
             pass
+
+    def list_keys(self) -> list[str]:
+        if not self.root.exists():
+            return []
+        keys: list[str] = []
+        for entry in self.root.rglob("*"):
+            if entry.is_file():
+                keys.append(entry.relative_to(self.root).as_posix())
+        return keys
+
+    def prune_empty_dirs(self) -> int:
+        if not self.root.exists():
+            return 0
+        removed = 0
+        # Walk bottom-up so nested empty directories collapse in one pass.
+        for dirpath, _dirnames, _filenames in os.walk(self.root, topdown=False):
+            p = Path(dirpath)
+            if p == self.root:
+                continue
+            try:
+                if not any(p.iterdir()):
+                    p.rmdir()
+                    removed += 1
+            except OSError:
+                pass
+        return removed
+
+    def purge_unreferenced(
+        self,
+        referenced_keys: set[str],
+        *,
+        min_age_seconds: float = 300.0,
+        now: float | None = None,
+    ) -> int:
+        ts = time.time() if now is None else now
+        deleted = 0
+        for key in self.list_keys():
+            if key in referenced_keys:
+                continue
+            try:
+                p = self.path(key)
+                if min_age_seconds > 0:
+                    age = ts - p.stat().st_mtime
+                    if age < min_age_seconds:
+                        continue
+            except (ValueError, OSError):
+                continue
+            self.delete(key)
+            deleted += 1
+        if deleted:
+            self.prune_empty_dirs()
+        return deleted
 
 
 _storage: LocalStorage | None = None

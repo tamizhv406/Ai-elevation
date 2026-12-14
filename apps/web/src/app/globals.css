@@ -21,6 +21,7 @@
   --font-display: var(--font-display-serif), Georgia, "Times New Roman", serif;
 
   --radius-card: 14px;
+  --radius-btn: 8px;
   --shadow-card: 0 1px 2px rgb(34 45 61 / 0.04), 0 4px 16px rgb(34 45 61 / 0.05);
   --shadow-pop: 0 12px 40px rgb(34 45 61 / 0.18);
 }

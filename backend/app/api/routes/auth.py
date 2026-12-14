@@ -20,7 +20,7 @@ from app.core.security import (
 )
 from app.db.base import utcnow
 from app.db.session import get_db
-from app.models import ROLE_DESIGNER, AuthToken, Role, User
+from app.models import ROLE_DESIGNER, AuthToken, GenerationJob, Plan, Project, Role, User
 from app.schemas.api import (
     AuthOut,
     ChangePasswordIn,
@@ -36,7 +36,7 @@ from app.schemas.api import (
 )
 from app.services.activity import log_activity
 from app.services.email import link, send_email
-from app.services.usage import ensure_subscription, usage_summary
+from app.services.usage import ensure_subscription, get_subscription, usage_summary
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -194,12 +194,42 @@ def logout_all(request: Request, response: Response, user: User = Depends(get_cu
     return MessageOut(message="Signed out of all devices")
 
 
+def _readonly_usage(db: Session, user: User) -> dict:
+    sub = get_subscription(db, user)
+    if sub:
+        return usage_summary(db, user)
+    plan = db.scalar(select(Plan).where(Plan.code == "free"))
+    used = db.scalar(
+        select(func.count())
+        .select_from(GenerationJob)
+        .where(
+            GenerationJob.requested_by == user.id,
+            GenerationJob.kind.in_(("elevation_batch", "concept_render")),
+            GenerationJob.status != "cancelled",
+        )
+    ) or 0
+    projects = db.scalar(
+        select(func.count())
+        .select_from(Project)
+        .where(Project.designer_id == user.id, Project.deleted_at.is_(None))
+    ) or 0
+    return {
+        "plan": "free",
+        "plan_name": plan.name if plan else "Free",
+        "status": "active",
+        "generation_limit": plan.monthly_generation_limit if plan else 10,
+        "generations_used": used,
+        "max_projects": plan.max_projects if plan else 3,
+        "projects_used": projects,
+        "period_start": user.created_at,
+    }
+
+
 @router.get("/me")
 def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     data = user_out(user).model_dump()
     if user.role_name != "customer":
-        data["usage"] = usage_summary(db, user)
-        db.commit()
+        data["usage"] = _readonly_usage(db, user)
     return data
 
 

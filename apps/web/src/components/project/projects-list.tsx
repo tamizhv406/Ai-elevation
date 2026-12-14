@@ -61,22 +61,28 @@ export function ProjectsList({ exteriorStudio = false }: { exteriorStudio?: bool
           <SectionTitle title="Your projects" description={data ? `${data.total} project${data.total === 1 ? "" : "s"}` : undefined} />
         </>
       )}
-      <div className="mb-5 flex flex-wrap gap-3">
+      <div className="mb-5 flex flex-row flex-wrap items-center gap-3">
         <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-300" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-charcoal-500" />
           <Input aria-label="Search projects" placeholder="Search by name, location or customer" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="pl-9" />
         </div>
-        <Select aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="w-48">
-          <option value="">All statuses</option>
-          {(Object.keys(PROJECT_STATUS_LABEL) as ProjectStatus[]).map((s) => <option key={s} value={s}>{PROJECT_STATUS_LABEL[s]}</option>)}
-        </Select>
-        <Select aria-label="Sort projects" value={sort} onChange={(e) => setSort(e.target.value)} className="w-48">
-          <option value="-updated_at">Recently updated</option>
-          <option value="-created_at">Newest first</option>
-          <option value="created_at">Oldest first</option>
-          <option value="name">Name A–Z</option>
-          <option value="-name">Name Z–A</option>
-        </Select>
+        <div className="flex w-full items-center gap-3 sm:w-auto">
+          <div className="min-w-0 flex-1 sm:w-44 sm:flex-none">
+            <Select aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+              <option value="">All statuses</option>
+              {(Object.keys(PROJECT_STATUS_LABEL) as ProjectStatus[]).map((s) => <option key={s} value={s}>{PROJECT_STATUS_LABEL[s]}</option>)}
+            </Select>
+          </div>
+          <div className="min-w-0 flex-1 sm:w-44 sm:flex-none">
+            <Select aria-label="Sort projects" value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="-updated_at">Recently updated</option>
+              <option value="-created_at">Newest first</option>
+              <option value="created_at">Oldest first</option>
+              <option value="name">Name A–Z</option>
+              <option value="-name">Name Z–A</option>
+            </Select>
+          </div>
+        </div>
       </div>
       {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-64" />)}</div>

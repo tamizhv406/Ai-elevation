@@ -52,11 +52,47 @@ export interface LightSpec {
   intensity: number;
 }
 
+export interface SiteBounds {
+  siteWidth: number;
+  siteDepth: number;
+  leftSetback: number;
+  rightSetback: number;
+  frontSetback: number;
+  rearSetback: number;
+}
+
+export function resolveSiteBounds(g: StructureGeometry): SiteBounds | null {
+  const rawW =
+    (typeof g.site_width === "number" && g.site_width > 0 ? g.site_width : null) ??
+    (typeof g.blueprint_specs?.site_width_m === "number" && g.blueprint_specs.site_width_m > 0
+      ? g.blueprint_specs.site_width_m
+      : null);
+  const rawD =
+    (typeof g.site_depth === "number" && g.site_depth > 0 ? g.site_depth : null) ??
+    (typeof g.blueprint_specs?.site_depth_m === "number" && g.blueprint_specs.site_depth_m > 0
+      ? g.blueprint_specs.site_depth_m
+      : null);
+  if (rawW === null && rawD === null) return null;
+  const siteWidth = Math.max(g.width, rawW ?? g.width);
+  const siteDepth = Math.max(g.depth, rawD ?? g.depth);
+  const side = Math.max(0, Math.round(((siteWidth - g.width) / 2) * 1000) / 1000);
+  const fb = Math.max(0, Math.round(((siteDepth - g.depth) / 2) * 1000) / 1000);
+  return {
+    siteWidth,
+    siteDepth,
+    leftSetback: side,
+    rightSetback: side,
+    frontSetback: fb,
+    rearSetback: fb,
+  };
+}
+
 export interface SceneModel {
   parts: Part[];
   lights: LightSpec[];
   bounds: { min: Vec3; max: Vec3 };
   dimensions: { width: number; depth: number; wallHeight: number; totalHeight: number };
+  site?: SiteBounds | null;
 }
 
 export const WALL_THICKNESS = 0.23;
@@ -426,8 +462,8 @@ function elementParts(g: StructureGeometry, el: DesignElement, parts: Part[], li
       const finDepth = Math.max(0.08, el.depth - standoff);
       for (let i = 0; i < n; i++) push(el.x + (i * (el.width - t)) / (n - 1), t, el.y + 0.04, Math.max(0.2, el.height - 0.08), standoff, finDepth);
       // Slim perimeter subframe rails attaching fins crisply to wall
-      push(el.x - 0.02, el.width + 0.04, el.y, 0.045, 0, Math.max(0.08, el.depth * 0.72), { material: design.zones.trim });
-      push(el.x - 0.02, el.width + 0.04, el.y + el.height - 0.045, 0.045, 0, Math.max(0.08, el.depth * 0.72), { material: design.zones.trim });
+      push(el.x - 0.02, el.width + 0.04, el.y, 0.045, 0, Math.max(0.08, el.depth * 0.72), { material: design.zones.trim, rotationY: 0 });
+      push(el.x - 0.02, el.width + 0.04, el.y + el.height - 0.045, 0.045, 0, Math.max(0.08, el.depth * 0.72), { material: design.zones.trim, rotationY: 0 });
       break;
     }
     case "horizontal_louvers": {
@@ -1647,8 +1683,14 @@ export function buildScene(g: StructureGeometry, design: ElevationDesign = neutr
   // Apply zone + per-facade materials to default roof/parapet parts unless explicitly overridden in ElevationDesign.
   for (const p of parts) {
     if (p.role === "roof" && design.roof_override?.roof_material) continue;
-    if (p.role === "parapet" && (design.parapet_config?.style === "glass_railing" || design.parapet_config?.terrace_railing_material)) {
-      if (p.zone === "glass" || p.zone === "trim") continue;
+    if (p.role === "parapet") {
+      if (p.zone === "trim" && design.parapet_config?.coping_material) continue;
+      if (
+        (design.parapet_config?.style === "glass_railing" || design.parapet_config?.terrace_railing_material) &&
+        (p.zone === "glass" || p.zone === "trim")
+      ) {
+        continue;
+      }
     }
     if (p.role === "roof" || p.role === "parapet" || p.role === "gable_wall" || p.role === "shed_wall") {
       p.material = matFor(p.zone as Zone, p.kind === "box" ? p.facade : undefined);
@@ -1680,6 +1722,7 @@ export function buildScene(g: StructureGeometry, design: ElevationDesign = neutr
     lights,
     bounds: { min: [-W / 2 - maxOut, 0, -D / 2 - maxOut], max: [W / 2 + maxOut, top, D / 2 + maxOut] },
     dimensions: { width: W, depth: D, wallHeight: constructedWh, totalHeight: top },
+    site: resolveSiteBounds(g),
   };
 }
 

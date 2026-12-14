@@ -236,8 +236,8 @@ def _detect_materials(prompt_l: str, budget_tier: str, valid_codes: set[str]) ->
     zones_patch: dict[str, str] = {}
     element_mats: dict[str, str] = {}
 
-    is_econ = budget_tier == "economy"
-    is_lux = budget_tier == "luxury"
+    is_econ = budget_tier in ("budget", "economy")
+    is_lux = budget_tier in ("luxury", "premium")
 
     # Primary wall paints / plasters
     if _contains_kw(prompt_l, "white plaster") or _contains_kw(prompt_l, "white stucco") or _contains_kw(prompt_l, "warm white") or _contains_kw(prompt_l, "white"):
@@ -625,6 +625,7 @@ def run_design_copilot(
     *,
     facade_scope: str = "front",
     budget_tier: str = "standard",
+    budget: str | None = None,
     known_materials: set[str] | None = None,
 ) -> dict[str, Any]:
     """Translate a natural-language elevation prompt into a verified ElevationDesign proposal."""
@@ -664,24 +665,32 @@ def run_design_copilot(
             if zk in ZONES:
                 proposed["zones"][zk] = _pick_valid(zv, valid_codes, proposed["zones"][zk])
 
-    # 2. Budget Tier Intent
-    eff_budget = budget_tier
-    if _contains_kw(prompt_l, "luxury") or _contains_kw(prompt_l, "premium"):
+    # 2. Budget Tier Intent (aligned with ElevationDesign.budget: budget | standard | premium | luxury)
+    raw_budget = budget or budget_tier
+    eff_budget = "budget" if raw_budget == "economy" else raw_budget
+    if _contains_kw(prompt_l, "luxury"):
         eff_budget = "luxury"
+    elif _contains_kw(prompt_l, "premium"):
+        eff_budget = "premium"
     elif _contains_kw(prompt_l, "budget") or _contains_kw(prompt_l, "economy") or _contains_kw(prompt_l, "affordable"):
-        eff_budget = "economy"
+        eff_budget = "budget"
 
-    if eff_budget == "economy":
+    if eff_budget == "budget":
         proposed["budget"] = "budget"
         if proposed["zones"].get("accent") == "metal_bronze_anodised":
             proposed["zones"]["accent"] = _pick_valid("metal_black_ms", valid_codes, proposed["zones"]["accent"])
         if proposed["zones"].get("walls_secondary") in ("stone_travertine", "stone_italian_marble"):
             proposed["zones"]["walls_secondary"] = _pick_valid("paint_sand", valid_codes, "paint_sand")
+    elif eff_budget == "premium":
+        proposed["budget"] = "premium"
+        if proposed["zones"].get("window_frames") == "metal_upvc_white":
+            proposed["zones"]["window_frames"] = _pick_valid("metal_black_ms", valid_codes, "metal_bronze_anodised")
     elif eff_budget == "luxury":
         proposed["budget"] = "luxury"
         if proposed["zones"].get("window_frames") == "metal_upvc_white":
             proposed["zones"]["window_frames"] = _pick_valid("metal_bronze_anodised", valid_codes, "metal_black_ms")
     else:
+        eff_budget = "standard"
         proposed["budget"] = "standard"
 
     # 3. Material & Colour Overrides

@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, it } from "node:test";
+
+const MOBILE_ROOT = path.resolve(import.meta.dirname, "..");
+const readRel = (rel) => fs.readFileSync(path.join(MOBILE_ROOT, rel), "utf8");
+
+describe("mobile parity routes and viewer smoke checks", () => {
+  it("wires registration screen from login and root layout", () => {
+    assert.equal(fs.existsSync(path.join(MOBILE_ROOT, "src/app/register.tsx")), true);
+    const login = readRel("src/app/login.tsx");
+    const layout = readRel("src/app/_layout.tsx");
+    assert.match(login, /\/register/);
+    assert.match(layout, /name="register"/);
+  });
+
+  it("wires structure review screen from project detail and root layout", () => {
+    assert.equal(fs.existsSync(path.join(MOBILE_ROOT, "src/app/project/structure.tsx")), true);
+    const projectScreen = readRel("src/app/project/[id].tsx");
+    const layout = readRel("src/app/_layout.tsx");
+    assert.match(projectScreen, /\/project\/structure/);
+    assert.match(layout, /name="project\/structure"/);
+  });
+
+  it("wires PDF page_number upload selector and 3D shadows + ImportedModelViewer", () => {
+    const upload = readRel("src/app/project/upload.tsx");
+    const media = readRel("src/lib/media.ts");
+    const modelViewer = readRel("src/components/model-viewer.tsx");
+    const projectScreen = readRel("src/app/project/[id].tsx");
+
+    assert.match(upload, /pageNumber/);
+    assert.match(upload, /ImportedModelViewer/);
+    assert.match(media, /page_number/);
+    assert.match(modelViewer, /shadowMap\.enabled/);
+    assert.match(modelViewer, /castShadow/);
+    assert.match(modelViewer, /receiveShadow/);
+    assert.match(projectScreen, /ImportedModelViewer/);
+  });
+
+  it("wires Elevation Generation and AI Studio (Copilot, Advisor, Photoreal) and realtime hooks", () => {
+    const projectScreen = readRel("src/app/project/[id].tsx");
+    const elevationScreen = readRel("src/app/elevation/[id].tsx");
+    const tabsLayout = readRel("src/app/(tabs)/_layout.tsx");
+    const notifications = readRel("src/app/(tabs)/notifications.tsx");
+
+    assert.match(projectScreen, /api\.elevations\.generate/);
+    assert.match(projectScreen, /useJobStream/);
+    assert.match(elevationScreen, /api\.elevations\.copilot/);
+    assert.match(elevationScreen, /api\.elevations\.advisor/);
+    assert.match(elevationScreen, /api\.elevations\.photorealRender/);
+    assert.match(tabsLayout, /useRealtimeNotifications/);
+    assert.match(notifications, /useRealtimeNotifications/);
+  });
+});

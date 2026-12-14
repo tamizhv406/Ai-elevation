@@ -81,7 +81,7 @@ export function ProjectOverview() {
                   <div>
                     <Link href={`${base}/elevations/${a.elevation_id}`} className="font-medium hover:text-bronze">{a.elevation_name}</Link>
                     {a.note && <p className="mt-0.5 text-charcoal-500">“{a.note}”</p>}
-                    <p className="mt-0.5 text-xs text-charcoal-300">{a.by} · {formatDate(a.created_at)}</p>
+                    <p className="mt-0.5 text-xs text-charcoal-500">{a.by} · {formatDate(a.created_at)}</p>
                   </div>
                   <ElevationStatusBadge status={a.decision} />
                 </li>
