@@ -9,7 +9,7 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11.11"
+        value: "3.12.9"
       - key: AUTO_SEED_DEMO
         value: "true"
       - key: STORAGE_DIR
