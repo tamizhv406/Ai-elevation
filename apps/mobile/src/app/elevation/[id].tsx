@@ -11,6 +11,7 @@ import {
   type CopilotBudgetTier,
   type CopilotFacadeScope,
   type CopilotResponse,
+  type ElevationDesign,
   type FacadeAdvisorResponse,
   type FacingDirection,
   type Material,
@@ -19,10 +20,12 @@ import {
   type PhotorealRenderOut,
 } from "@aes/shared";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Alert, Image, KeyboardAvoidingView, Platform, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { FacadeEditWorkbench } from "@/components/facade-edit-workbench";
 import { ModelViewer, type ModelViewerHandle } from "@/components/model-viewer";
 import { Badge, Button, Card, Chip, ElevationStatusBadge, ErrorView, Field, H, Loading, Muted, Notice, s } from "@/components/ui";
+import { createHistory, type HistoryState } from "@/lib/history";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useFocusData } from "@/lib/hooks";
@@ -76,7 +79,11 @@ export default function ElevationScreen() {
   const headers = useAuthHeaders();
   const viewerRef = useRef<ModelViewerHandle>(null);
 
-  const [tab, setTab] = useState<"materials" | "studio" | "versions" | "feedback">("materials");
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  const [tab, setTab] = useState<"materials" | "edit" | "studio" | "versions" | "feedback">("materials");
+  const [editHistory, setEditHistory] = useState<HistoryState<ElevationDesign> | null>(null);
+  const [editSyncedVersionId, setEditSyncedVersionId] = useState<string | null>(null);
   const [night, setNight] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [comment, setComment] = useState("");
@@ -125,7 +132,17 @@ export default function ElevationScreen() {
   const e = detail.elevation;
   const v = e.current_version!;
   const savedDesign = homeScene?.elevation_design ?? v.design;
-  const activeDesign = copilotProposal && !comparingBefore ? copilotProposal.proposed_design : savedDesign;
+  const effEditHistory =
+    editHistory && editSyncedVersionId === v.id
+      ? editHistory
+      : createHistory(JSON.parse(JSON.stringify(savedDesign)) as ElevationDesign, 50);
+  const editDirty = effEditHistory.past.length > 0;
+  const activeDesign =
+    copilotProposal && !comparingBefore
+      ? copilotProposal.proposed_design
+      : !isCustomer && editDirty
+        ? effEditHistory.present
+        : savedDesign;
 
   async function act(key: string, fn: () => Promise<unknown>, done?: string) {
     setBusy(key);
@@ -229,18 +246,34 @@ export default function ElevationScreen() {
     }
   }
 
+  async function saveMobileFacadeEdits() {
+    if (isCustomer) return;
+    setBusy("save_edit");
+    try {
+      await api.elevations.saveVersion(e.id, effEditHistory.present, "Edited facade layout on mobile");
+      setEditHistory(null);
+      setEditSyncedVersionId(null);
+      await data.reload();
+      Alert.alert("Saved", "Elevation design saved as a new version.");
+    } catch (err) {
+      Alert.alert("Could not save edits", errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const sortedRecs = sortAdvisorRecommendations(advisorReport?.recommendations ?? []);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
-      <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: e.name }} />
         <ModelViewer
           ref={viewerRef}
           geometry={detail.structure.geometry}
           design={activeDesign}
           materials={materials}
-          homeScene={copilotProposal ? null : homeScene}
+          homeScene={copilotProposal || editDirty ? null : homeScene}
           night={night}
         />
         <View style={[s.row, { justifyContent: "space-between", marginVertical: 12 }]}>
@@ -274,11 +307,30 @@ export default function ElevationScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
           <View style={{ flexDirection: "row" }}>
             <Chip label="Materials" selected={tab === "materials"} onPress={() => setTab("materials")} />
+            {!isCustomer && <Chip label="Edit" selected={tab === "edit"} onPress={() => setTab("edit")} />}
             {!isCustomer && <Chip label="AI Studio" selected={tab === "studio"} onPress={() => setTab("studio")} />}
             <Chip label={`Versions (${detail.versions.length})`} selected={tab === "versions"} onPress={() => setTab("versions")} />
             <Chip label={`Feedback${comments.length ? ` (${comments.length})` : ""}`} selected={tab === "feedback"} onPress={() => setTab("feedback")} />
           </View>
         </ScrollView>
+
+        {tab === "edit" && !isCustomer && (
+          <FacadeEditWorkbench
+            geometry={detail.structure.geometry}
+            materials={materials}
+            history={effEditHistory}
+            dirty={editDirty}
+            saving={busy === "save_edit"}
+            onHistoryChange={(nextHist) => {
+              setEditSyncedVersionId(v.id);
+              setEditHistory(nextHist);
+            }}
+            onSave={() => void saveMobileFacadeEdits()}
+            onPreview3D={() => {
+              scrollRef.current?.scrollTo({ y: 0, animated: true });
+            }}
+          />
+        )}
 
         {tab === "materials" && (
           <Card>

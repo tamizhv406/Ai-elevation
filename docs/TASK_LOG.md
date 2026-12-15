@@ -6,3 +6,6 @@
 - Added the `backend/benchmark/` real-house photo accuracy benchmark harness (`README.md`, empty `ground_truth.csv`, gitignored `photos/` and `reports/`).
 - Implemented `backend/benchmark/run_benchmark.py` evaluating Mode A (`with_reference`) and Mode B (`assumed_door`) metrics (MAPE, floor exact match, window/door precision & recall, warning counts).
 - Added `backend/tests/test_benchmark.py` verifying empty-folder exit safety and CSV/summary generation on two generated synthetic facades.
+- Built pure mobile facade editing and 50-step undo/redo helpers (`facade-edit.ts`, `history.ts`) with Node unit tests verifying bounds, window collision rejection, and 5 cm/10 cm snapping.
+- Added the `react-native-svg` 2D facade editor with 44 pt touch targets and 1x–3x pinch/pan plus the `FacadeElementSheet` arrow/resize/variant controls and illegal-move alerts.
+- Wired the designer-only `Edit` tab, grouped 29-symbol `+ Add` picker, `Save` version, and `3D preview` into `apps/mobile/src/app/elevation/[id].tsx`.

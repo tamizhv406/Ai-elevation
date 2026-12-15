@@ -69,4 +69,23 @@ describe("mobile parity routes and viewer smoke checks", () => {
     assert.match(structureScreen, /PhotoBoxEditor/);
     assert.match(projectScreen, /Edit boxes & real size/);
   });
+
+  it("wires mobile 2D Facade Editor, Element Bottom Sheet, +Add picker, and designer-only Edit tab", () => {
+    const editor2d = readRel("src/components/facade-editor-2d.tsx");
+    const sheet = readRel("src/components/facade-element-sheet.tsx");
+    const workbench = readRel("src/components/facade-edit-workbench.tsx");
+    const elevScreen = readRel("src/app/elevation/[id].tsx");
+
+    assert.match(editor2d, /react-native-svg/);
+    assert.match(editor2d, /onResponderMove/);
+    assert.match(editor2d, /Back/);
+    assert.match(sheet, /5 cm/);
+    assert.match(sheet, /Change style/);
+    assert.match(sheet, /Duplicate/);
+    assert.match(workbench, /SYMBOL_CATEGORIES/);
+    assert.match(workbench, /\+ Add/);
+    assert.match(workbench, /3D preview/);
+    assert.match(elevScreen, /FacadeEditWorkbench/);
+    assert.match(elevScreen, /!isCustomer && <Chip label="Edit"/);
+  });
 });
