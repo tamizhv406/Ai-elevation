@@ -1,11 +1,15 @@
 """Subscription usage limits."""
 from __future__ import annotations
 
+from datetime import timezone
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.errors import AppError
-from app.models import ROLE_ADMIN, GenerationJob, Plan, Project, Subscription, User
+from app.db.base import utcnow
+from app.models import ROLE_ADMIN, ActivityLog, GenerationJob, Plan, Project, Subscription, User
 
 
 def get_subscription(db: Session, user: User) -> Subscription | None:
@@ -56,3 +60,60 @@ def check_project_quota(db: Session, user: User) -> None:
     u = usage_summary(db, user)
     if u["projects_used"] >= u["max_projects"]:
         raise AppError(402, "quota_exceeded", f"Project limit reached ({u['max_projects']}) for your plan.")
+
+
+def get_daily_llm_calls(db: Session, user: User) -> int:
+    today_start = utcnow().astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    return int(
+        db.scalar(
+            select(func.count())
+            .select_from(ActivityLog)
+            .where(
+                ActivityLog.actor_id == user.id,
+                ActivityLog.action == "copilot.llm_call",
+                ActivityLog.created_at >= today_start,
+            )
+        )
+        or 0
+    )
+
+
+def check_llm_copilot_quota(db: Session, user: User, *, limit: int | None = None, strict: bool = True) -> bool:
+    """Enforce daily per-user LLM Copilot intent limit (returns True if allowed)."""
+    eff_limit = limit if limit is not None else int(get_settings().llm_daily_user_limit)
+    if eff_limit <= 0:
+        if strict:
+            raise AppError(429, "llm_daily_limit_reached", "Daily AI intent limit reached (0/day).")
+        return False
+    used = get_daily_llm_calls(db, user)
+    if used >= eff_limit:
+        if strict:
+            raise AppError(
+                429,
+                "llm_daily_limit_reached",
+                f"Daily AI intent limit reached ({eff_limit}/day). Try again tomorrow or switch to Studio AI Instant rules.",
+            )
+        return False
+    return True
+
+
+def record_llm_copilot_call(
+    db: Session,
+    user: User,
+    *,
+    project_id: str | None = None,
+    elevation_id: str | None = None,
+    provider: str = "gemini",
+) -> None:
+    """Record one billed LLM intent parse attempt for daily quota tracking."""
+    db.add(
+        ActivityLog(
+            actor_id=user.id,
+            project_id=project_id,
+            action="copilot.llm_call",
+            entity_type="elevation",
+            entity_id=elevation_id,
+            details={"provider": provider},
+        )
+    )
+    db.flush()

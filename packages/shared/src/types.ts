@@ -615,6 +615,45 @@ export type CopilotBudgetTier = Budget;
 export type CopilotLightingMood = "daylight" | "golden_hour" | "dusk";
 export type CopilotCreativityLevel = "balanced" | "bold";
 
+export interface IntentElementAdd {
+  symbol_id: string;
+  facade: Facade;
+  zone: CustomizeZoneId | string;
+}
+
+export interface DesignIntent {
+  style: string | null;
+  colour_mood: ColourMood | null;
+  materials: Record<string, string>;
+  balcony_style: BalconyStyle | null;
+  budget_tier: "low" | "medium" | "high" | null;
+  add_elements: IntentElementAdd[];
+  remove_element_types: string[];
+  lighting_mood?: CopilotLightingMood | null;
+  roof_profile?: RoofType | null;
+  parapet_style?: ParapetStyle | null;
+  notes: string;
+  clarifying_question: string | null;
+  language_detected: "en" | "ta" | "tanglish" | "other";
+}
+
+export type CopilotIntentSource = "llm" | "rules";
+
+export interface CopilotParseRequest {
+  prompt: string;
+  facade_scope?: CopilotFacadeScope;
+  budget_tier?: CopilotBudgetTier | "economy";
+  budget?: Budget;
+  mode?: "auto" | "llm" | "rules";
+}
+
+export interface CopilotParseResponse {
+  understood_intent: DesignIntent;
+  intent_source: CopilotIntentSource;
+  warnings: string[];
+  allowed_catalog?: Record<string, string[]>;
+}
+
 export interface CopilotRequest {
   prompt: string;
   current_design: ElevationDesign;
@@ -622,6 +661,8 @@ export interface CopilotRequest {
   budget?: Budget;
   budget_tier?: CopilotBudgetTier | "economy";
   creativity_level?: CopilotCreativityLevel;
+  confirmed_intent?: DesignIntent | null;
+  mode?: "auto" | "llm" | "rules";
 }
 
 export interface CopilotChangeItem {
@@ -637,6 +678,8 @@ export interface CopilotResponse {
   changes: CopilotChangeItem[];
   warnings: string[];
   engine: string;
+  intent_source?: CopilotIntentSource;
+  understood_intent?: DesignIntent | null;
 }
 
 export type PhotorealLightingMood = "daylight" | "golden_hour" | "dusk";

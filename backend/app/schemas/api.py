@@ -517,6 +517,8 @@ class CopilotRequest(BaseModel):
         validation_alias=AliasChoices("budget_tier", "budget"),
     )
     creativity_level: Literal["balanced", "bold"] = "balanced"
+    confirmed_intent: dict[str, Any] | None = None
+    mode: Literal["auto", "llm", "rules"] = "auto"
 
     @field_validator("budget_tier")
     @classmethod
@@ -549,6 +551,40 @@ class CopilotResponse(BaseModel):
     changes: list[CopilotChangeItem] = []
     warnings: list[str] = []
     engine: str = "deterministic_architectural_v1"
+    intent_source: Literal["llm", "rules"] = "rules"
+    understood_intent: dict[str, Any] | None = None
+
+
+class CopilotParseRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    prompt: str = Field(min_length=3, max_length=800)
+    facade_scope: Literal["front", "all"] = "front"
+    budget_tier: Literal["budget", "standard", "premium", "luxury", "economy"] = Field(
+        default="standard",
+        validation_alias=AliasChoices("budget_tier", "budget"),
+    )
+    mode: Literal["auto", "llm", "rules"] = "auto"
+
+    @field_validator("budget_tier")
+    @classmethod
+    def _normalize_parse_budget(cls, v: str) -> str:
+        return "budget" if v == "economy" else v
+
+    @field_validator("prompt")
+    @classmethod
+    def _clean_parse_prompt(cls, v: str) -> str:
+        cleaned = _clean(v) or ""
+        if len(cleaned) < 3:
+            raise ValueError("Prompt must be at least 3 characters")
+        return cleaned
+
+
+class CopilotParseResponse(BaseModel):
+    understood_intent: dict[str, Any]
+    intent_source: Literal["llm", "rules"]
+    warnings: list[str] = []
+    allowed_catalog: dict[str, list[str]] | None = None
 
 
 class PhotorealRenderRequest(BaseModel):

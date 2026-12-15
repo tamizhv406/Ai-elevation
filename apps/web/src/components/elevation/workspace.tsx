@@ -6,8 +6,8 @@ import {
   createDesignHistory, deleteUnlockedElement, duplicateElementIntoClearStrip, facadeLength, findSymbolSpec, floorBase,
   formatDateTime, pushDesignHistory, pushRecentCopilotPrompt, redoDesignHistory, slugStyle, structureToHomeScene,
   styleTransferToPreviewProposal, undoDesignHistory, wallHeight,
-  type ClimateZone, type Comment, type CopilotBudgetTier, type CopilotCreativityLevel, type CopilotFacadeScope, type CopilotLightingMood,
-  type DesignElement, type DesignHistoryState, type DropPlacementResult, type ElementType, type ElevationDesign,
+  type ClimateZone, type Comment, type CopilotBudgetTier, type CopilotCreativityLevel, type CopilotFacadeScope, type CopilotIntentSource, type CopilotLightingMood,
+  type DesignElement, type DesignHistoryState, type DesignIntent, type DropPlacementResult, type ElementType, type ElevationDesign,
   type ElevationDetail, type ExtendedPreviewProposal, type Facade, type FacingDirection, type Material, type ParapetConfig,
   type ParapetStyle, type RoofOverride, type RoofType, type StyleTransferResponse, type SymbolSpec, type Zone,
 } from "@aes/shared";
@@ -568,6 +568,8 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
   const [copilotBudget, setCopilotBudget] = useState<CopilotBudgetTier>(initial.budget ?? "standard");
   const [copilotCreativity, setCopilotCreativity] = useState<CopilotCreativityLevel>("balanced");
   const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotParsing, setCopilotParsing] = useState(false);
+  const [parsedIntentState, setParsedIntentState] = useState<{ intent: DesignIntent; source: CopilotIntentSource } | null>(null);
   const [recentPrompts, setRecentPrompts] = useState<string[]>([]);
   const [copilotPreview, setCopilotPreview] = useState<{
     baselineDesign: ElevationDesign;
@@ -649,7 +651,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
   const mapCopilotMood = (m: CopilotLightingMood): LightingMood => (m === "golden_hour" ? "golden" : m);
 
   const runCopilot = useCallback(
-    async (overridePrompt?: string) => {
+    async (overridePrompt?: string, confirmedIntent?: DesignIntent) => {
       if (readOnly || copilotLoading) return;
       const text = (overridePrompt ?? copilotPrompt).trim();
       if (text.length < 3) return;
@@ -664,7 +666,9 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
           budget: copilotBudget,
           budget_tier: copilotBudget,
           creativity_level: copilotCreativity,
+          confirmed_intent: confirmedIntent,
         });
+        setParsedIntentState(null);
         setRecentPrompts((prev) => pushRecentCopilotPrompt(prev, text));
         setCopilotPreview({
           baselineDesign,
@@ -686,6 +690,23 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
     },
     [readOnly, copilotLoading, copilotPrompt, copilotPreview, h.design, lighting, e.id, copilotScope, copilotBudget, copilotCreativity, toast],
   );
+
+  const parseCopilotOnly = useCallback(async () => {
+    if (readOnly || copilotParsing || copilotPrompt.trim().length < 3) return;
+    setCopilotParsing(true);
+    try {
+      const parsed = await api.elevations.parseCopilotIntent(e.id, {
+        prompt: copilotPrompt.trim(),
+        facade_scope: copilotScope,
+        budget_tier: copilotBudget,
+      });
+      setParsedIntentState({ intent: parsed.understood_intent, source: parsed.intent_source });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setCopilotParsing(false);
+    }
+  }, [readOnly, copilotParsing, copilotPrompt, e.id, copilotScope, copilotBudget, toast]);
 
   const keepCopilot = useCallback(() => {
     if (!copilotPreview) return;
@@ -1968,13 +1989,17 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
               creativityLevel={copilotCreativity}
               onCreativityLevelChange={setCopilotCreativity}
               loading={copilotLoading}
+              parsing={copilotParsing}
+              parsedIntentState={parsedIntentState}
               recentPrompts={recentPrompts}
               preview={
                 copilotPreview
                   ? { proposal: copilotPreview.proposal, comparingBefore: copilotPreview.comparingBefore }
                   : null
               }
-              onGenerate={runCopilot}
+              onGenerate={(p) => void runCopilot(p)}
+              onParseIntent={() => void parseCopilotOnly()}
+              onGenerateWithIntent={(confirmed) => void runCopilot(copilotPrompt, confirmed)}
               onOpenStyleTransfer={() => setStyleTransferOpen(true)}
               onCompareChange={(comparing) => {
                 setCopilotPreview((cur) => {

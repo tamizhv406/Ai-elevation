@@ -30,6 +30,8 @@ from app.models import (
 from app.schemas.api import (
     ApplyTemplateOut,
     ApplyZoneIn,
+    CopilotParseRequest,
+    CopilotParseResponse,
     CopilotRequest,
     CopilotResponse,
     DesignTemplateOut,
@@ -56,7 +58,7 @@ from app.schemas.api import (
 from app.schemas.geometry import ElevationDesign
 from app.services import home_scene as home_scene_svc
 from app.services.activity import log_activity, notify
-from app.services.ai_copilot import run_design_copilot
+from app.services.ai_copilot import resolve_design_intent, run_design_copilot
 from app.services.elevation_engine import (
     STYLES,
     DesignViolation,
@@ -68,6 +70,7 @@ from app.services.elevation_engine import (
 from app.services.facade_advisor import run_facade_advisor
 from app.services.image_provider import provider_status
 from app.services.jobs import enqueue
+from app.services.llm_intent import build_allowed_catalog
 from app.services.photoreal_renderer import (
     SnapshotValidationError,
     generate_photoreal_render,
@@ -573,6 +576,37 @@ def regenerate_elevation(elevation_id: str, user: User = Depends(require_designe
     )
 
 
+@router.post("/elevations/{elevation_id}/copilot/parse", response_model=CopilotParseResponse)
+def design_copilot_parse(
+    elevation_id: str,
+    body: CopilotParseRequest,
+    user: User = Depends(require_designer),
+    db: Session = Depends(get_db),
+):
+    """Parse English/Tamil/Tanglish prompt into strict DesignIntent JSON without applying geometry yet."""
+    e, project = load_elevation(db, elevation_id, user, edit=True)
+    known = set(db.scalars(select(Material.code)).all())
+    intent, source, warnings = resolve_design_intent(
+        body.prompt,
+        facade_scope=body.facade_scope,
+        budget_tier=body.budget_tier,
+        known_materials=known,
+        mode=body.mode,
+        db=db,
+        user=user,
+        project_id=project.id,
+        elevation_id=e.id,
+    )
+    if source == "llm":
+        db.commit()
+    return CopilotParseResponse(
+        understood_intent=intent.model_dump(),
+        intent_source=source,
+        warnings=warnings,
+        allowed_catalog=build_allowed_catalog(known),
+    )
+
+
 @router.post("/elevations/{elevation_id}/copilot", response_model=CopilotResponse)
 def design_copilot(
     elevation_id: str,
@@ -581,18 +615,29 @@ def design_copilot(
     db: Session = Depends(get_db),
 ):
     """Natural-language AI Design Copilot: propose a clearance-safe 3D ElevationDesign without mutating Structure."""
-    e, _ = load_elevation(db, elevation_id, user, edit=True)
+    e, project = load_elevation(db, elevation_id, user, edit=True)
     sv = db.get(StructureVersion, e.structure_version_id)
     known = set(db.scalars(select(Material.code)).all())
-    result = run_design_copilot(
-        body.prompt,
-        (sv.geometry if sv else {}) or {},
-        body.current_design.model_dump(),
-        facade_scope=body.facade_scope,
-        budget_tier=body.budget_tier,
-        creativity_level=body.creativity_level,
-        known_materials=known,
-    )
+    try:
+        result = run_design_copilot(
+            body.prompt,
+            (sv.geometry if sv else {}) or {},
+            body.current_design.model_dump(),
+            facade_scope=body.facade_scope,
+            budget_tier=body.budget_tier,
+            creativity_level=body.creativity_level,
+            known_materials=known,
+            confirmed_intent=body.confirmed_intent,
+            mode=body.mode,
+            db=db,
+            user=user,
+            project_id=project.id,
+            elevation_id=e.id,
+        )
+    except ValueError as ex:
+        raise bad_request(str(ex), code="invalid_design_intent") from ex
+    if result.get("intent_source") == "llm":
+        db.commit()
     return CopilotResponse.model_validate(result)
 
 

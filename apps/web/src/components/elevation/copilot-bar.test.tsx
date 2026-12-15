@@ -83,4 +83,94 @@ describe("CopilotBar", () => {
     expect(html).toContain("Hold to Compare (Before)");
     expect(html).toContain("Keep Changes");
   });
+
+  it("renders editable 'I understood' chips, clarifying question, and AI Intent badge when LLM parsed intent is provided", () => {
+    const html = renderToStaticMarkup(
+      <CopilotBar
+        prompt="balcony venaam, white colour nalla irukkum"
+        onPromptChange={vi.fn()}
+        scope="front"
+        onScopeChange={vi.fn()}
+        budgetTier="standard"
+        onBudgetTierChange={vi.fn()}
+        loading={false}
+        recentPrompts={[]}
+        preview={null}
+        parsedIntentState={{
+          source: "llm",
+          intent: {
+            style: "modern_minimal",
+            colour_mood: "light",
+            materials: { wall: "white_plaster" },
+            balcony_style: null,
+            budget_tier: "medium",
+            add_elements: [{ symbol_id: "wall_sconce", facade: "front", zone: "entrance" }],
+            remove_element_types: ["balcony_railing"],
+            notes: "Clean white facade without balcony",
+            clarifying_question: "Which exterior finish tone do you prefer?",
+            language_detected: "tanglish",
+          },
+        }}
+        onGenerate={vi.fn()}
+        onParseIntent={vi.fn()}
+        onGenerateWithIntent={vi.fn()}
+        onCompareChange={vi.fn()}
+        onKeep={vi.fn()}
+        onDiscard={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain('data-testid="ai-understood-card"');
+    expect(html).toContain("I understood:");
+    expect(html).toContain("AI Intent");
+    expect(html).toContain("Tanglish");
+    expect(html).toContain('data-testid="intent-chips"');
+    expect(html).toContain("Style: modern minimal");
+    expect(html).toContain("Mood: light");
+    expect(html).toContain("+ wall sconce (front)");
+    expect(html).toContain("− balcony railing");
+    expect(html).toContain("Generate proposal");
+    expect(html).toContain('data-testid="ai-clarifying-question"');
+    expect(html).toContain("Which exterior finish tone do you prefer?");
+    expect(html).toContain("White minimalist");
+  });
+
+  it("renders Studio AI Instant source badge when intent_source is rules", () => {
+    const html = renderToStaticMarkup(
+      <CopilotBar
+        prompt="white minimalist facade"
+        onPromptChange={vi.fn()}
+        scope="front"
+        onScopeChange={vi.fn()}
+        budgetTier="standard"
+        onBudgetTierChange={vi.fn()}
+        loading={false}
+        recentPrompts={[]}
+        preview={null}
+        parsedIntentState={{
+          source: "rules",
+          intent: {
+            style: "modern_minimal",
+            colour_mood: "light",
+            materials: {},
+            balcony_style: null,
+            budget_tier: null,
+            add_elements: [],
+            remove_element_types: [],
+            notes: "",
+            clarifying_question: null,
+            language_detected: "en",
+          },
+        }}
+        onGenerate={vi.fn()}
+        onCompareChange={vi.fn()}
+        onKeep={vi.fn()}
+        onDiscard={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain('data-testid="ai-understood-card"');
+    expect(html).toContain("Studio AI · Instant");
+    expect(html).not.toContain("AI Intent");
+  });
 });

@@ -81,6 +81,16 @@ class Settings(BaseSettings):
     hf_token: str = ""
     hf_facade_model: str = "Marco333/segformer-b0-facade-cmp"
 
+    # Optional LLM natural-language intent parser for AI Copilot (strict-JSON only, never writes 3D coords)
+    llm_copilot_enabled: bool = False
+    llm_provider: Literal["gemini", "anthropic"] = "gemini"
+    gemini_api_key: str = ""
+    anthropic_api_key: str = ""
+    llm_model: str = "gemini-2.5-flash"
+    llm_timeout_seconds: int = 20
+    llm_max_prompt_chars: int = 500
+    llm_daily_user_limit: int = 50
+
     # Optional observability (Sentry & OpenTelemetry)
     sentry_dsn: str | None = None
     sentry_traces_sample_rate: float = 0.1

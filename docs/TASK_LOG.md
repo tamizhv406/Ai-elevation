@@ -15,3 +15,6 @@
 - Expanded the elevation recipe catalog to 2,160 unique verified recipes across 4 JSON style packs and added modular `window_style`, `parapet_style`, `column_style`, and `entrance_style` dimensions with `rank_recipes` scoring.
 - Added `design_feedback` and `design_templates` tables via a new Alembic migration along with `POST /elevations/{id}/feedback`, `POST /elevations/{id}/save-as-template`, `GET /templates`, and cross-size `POST /projects/{pid}/apply-template/{tid}`.
 - Wired preference filters, `Best match` sorting, Like/Dislike voting, and `Save as my template` / `My templates` into both Web (`gallery.tsx`, `workspace.tsx`) and Mobile (`project/[id].tsx`, `elevation/[id].tsx`).
+- Added an optional Gemini/Anthropic Tamil, Tanglish, and English strict-JSON `DesignIntent` parser (`llm_intent.py`) with server allow-list validation, 50/day per-user quota tracking, and automatic deterministic rules fallback.
+- Integrated `POST /elevations/{id}/copilot/parse` and `confirmed_intent` into `run_design_copilot` so 3D geometry and opening-clearance placement stay 100% deterministic.
+- Built the "I understood:" editable chips card, clarifying-question quick answers, and `AI Intent` / `Studio AI · Instant` source badges in both Web (`copilot-bar.tsx`) and Mobile (`elevation/[id].tsx`).

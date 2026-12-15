@@ -4,9 +4,11 @@ import type {
   CopilotBudgetTier,
   CopilotCreativityLevel,
   CopilotFacadeScope,
+  CopilotIntentSource,
+  DesignIntent,
   ExtendedPreviewProposal,
 } from "@aes/shared";
-import { Check, ChevronDown, Eye, History, ImagePlus, Loader2, Palette, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, Eye, HelpCircle, History, ImagePlus, Loader2, Palette, Sparkles, Wand2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -47,6 +49,13 @@ export interface CopilotPreviewBanner {
   comparingBefore: boolean;
 }
 
+const CLARIFYING_QUICK_ANSWERS: { label: string; prompt: string }[] = [
+  { label: "White minimalist", prompt: "Modern minimalist white plaster facade with clean frames" },
+  { label: "Kerala tropical teak", prompt: "Kerala tropical facade with teak louvers, warm dusk lights and sloped roof" },
+  { label: "Chettinad heritage", prompt: "Chettinad heritage facade with sandstone trim, terracotta chajja and warm sconces" },
+  { label: "No balcony · Solid", prompt: "Minimalist facade with no balcony and warm white plaster" },
+];
+
 export function CopilotBar({
   prompt,
   onPromptChange,
@@ -57,9 +66,13 @@ export function CopilotBar({
   creativityLevel = "balanced",
   onCreativityLevelChange,
   loading,
+  parsing = false,
+  parsedIntentState = null,
   recentPrompts,
   preview,
   onGenerate,
+  onParseIntent,
+  onGenerateWithIntent,
   onOpenStyleTransfer,
   onCompareChange,
   onKeep,
@@ -74,9 +87,13 @@ export function CopilotBar({
   creativityLevel?: CopilotCreativityLevel;
   onCreativityLevelChange?: (level: CopilotCreativityLevel) => void;
   loading: boolean;
+  parsing?: boolean;
+  parsedIntentState?: { intent: DesignIntent; source: CopilotIntentSource } | null;
   recentPrompts: string[];
   preview: CopilotPreviewBanner | null;
   onGenerate: (overridePrompt?: string) => void;
+  onParseIntent?: () => void;
+  onGenerateWithIntent?: (intent: DesignIntent) => void;
   onOpenStyleTransfer?: () => void;
   onCompareChange: (comparing: boolean) => void;
   onKeep: () => void;
@@ -85,6 +102,22 @@ export function CopilotBar({
   const [recentOpen, setRecentOpen] = useState(false);
   const recentRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [editedIntentPair, setEditedIntentPair] = useState<{ base: DesignIntent; edited: DesignIntent } | null>(null);
+
+  const baseIntent: DesignIntent | null =
+    parsedIntentState?.intent ?? preview?.proposal.understood_intent ?? null;
+  const activeIntentSource: CopilotIntentSource =
+    parsedIntentState?.source ?? preview?.proposal.intent_source ?? "rules";
+  const activeIntent: DesignIntent | null =
+    baseIntent && editedIntentPair && editedIntentPair.base === baseIntent
+      ? editedIntentPair.edited
+      : baseIntent;
+  const intentDirty = Boolean(baseIntent && editedIntentPair && editedIntentPair.base === baseIntent);
+
+  const updateChipIntent = (updater: (draft: DesignIntent) => DesignIntent) => {
+    if (!baseIntent || !activeIntent) return;
+    setEditedIntentPair({ base: baseIntent, edited: updater(structuredClone(activeIntent)) });
+  };
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -171,15 +204,29 @@ export function CopilotBar({
           )}
         </div>
 
-        <Button
-          size="sm"
-          variant="accent"
-          disabled={!canSubmit}
-          onClick={() => onGenerate()}
-          icon={loading ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-        >
-          {loading ? "Designing facade..." : "Generate"}
-        </Button>
+        <div className="flex items-center gap-1">
+          {onParseIntent && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!canSubmit || parsing}
+              onClick={onParseIntent}
+              title="Preview understood intent chips before generating"
+              icon={parsing ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />}
+            >
+              Understand
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="accent"
+            disabled={!canSubmit || parsing}
+            onClick={() => onGenerate()}
+            icon={loading ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+          >
+            {loading ? "Designing facade..." : "Generate"}
+          </Button>
+        </div>
       </div>
 
       {/* Scope, budget & reference photo controls */}
@@ -288,6 +335,166 @@ export function CopilotBar({
         ))}
       </div>
 
+      {/* Interactive "I understood: ..." editable intent card + clarifying question */}
+      {activeIntent && (
+        <div
+          data-testid="ai-understood-card"
+          className="space-y-2 rounded-xl border border-line bg-warm/70 px-3 py-2 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-charcoal">I understood:</span>
+              {!preview && (
+                <Badge
+                  tone={activeIntentSource === "llm" ? "info" : "bronze"}
+                  title={
+                    activeIntentSource === "llm"
+                      ? "Parsed via strict-JSON natural-language AI model"
+                      : "Built-in instant Studio AI rules parser"
+                  }
+                >
+                  {activeIntentSource === "llm" ? "AI Intent" : "Studio AI · Instant"}
+                </Badge>
+              )}
+              {activeIntent.language_detected === "tanglish" || activeIntent.language_detected === "ta" ? (
+                <Badge tone="neutral">
+                  {activeIntent.language_detected === "ta" ? "Tamil" : "Tanglish"}
+                </Badge>
+              ) : null}
+            </div>
+            {(parsedIntentState || intentDirty) && (
+              <Button
+                size="sm"
+                variant="accent"
+                disabled={loading}
+                onClick={() => {
+                  if (onGenerateWithIntent) {
+                    onGenerateWithIntent(activeIntent);
+                    setEditedIntentPair(null);
+                  } else {
+                    onGenerate();
+                  }
+                }}
+              >
+                Generate proposal
+              </Button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" data-testid="intent-chips">
+            {activeIntent.style && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-bronze/30 bg-white px-2 py-0.5 text-[11px] font-medium text-charcoal">
+                Style: {activeIntent.style.replace(/_/g, " ")}
+                <button type="button" aria-label="Remove style chip" onClick={() => updateChipIntent((d) => ({ ...d, style: null }))} className="text-charcoal-400 hover:text-charcoal">
+                  <X className="size-3" />
+                </button>
+              </span>
+            )}
+            {activeIntent.colour_mood && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-bronze/30 bg-white px-2 py-0.5 text-[11px] font-medium text-charcoal">
+                Mood: {activeIntent.colour_mood}
+                <button type="button" aria-label="Remove mood chip" onClick={() => updateChipIntent((d) => ({ ...d, colour_mood: null }))} className="text-charcoal-400 hover:text-charcoal">
+                  <X className="size-3" />
+                </button>
+              </span>
+            )}
+            {activeIntent.balcony_style && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-bronze/30 bg-white px-2 py-0.5 text-[11px] font-medium text-charcoal">
+                Balcony: {activeIntent.balcony_style}
+                <button type="button" aria-label="Remove balcony chip" onClick={() => updateChipIntent((d) => ({ ...d, balcony_style: null }))} className="text-charcoal-400 hover:text-charcoal">
+                  <X className="size-3" />
+                </button>
+              </span>
+            )}
+            {activeIntent.budget_tier && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-bronze/30 bg-white px-2 py-0.5 text-[11px] font-medium text-charcoal">
+                Budget: {activeIntent.budget_tier}
+                <button type="button" aria-label="Remove budget chip" onClick={() => updateChipIntent((d) => ({ ...d, budget_tier: null }))} className="text-charcoal-400 hover:text-charcoal">
+                  <X className="size-3" />
+                </button>
+              </span>
+            )}
+            {Object.entries(activeIntent.materials ?? {}).map(([zoneKey, matCode]) => (
+              <span key={zoneKey} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2 py-0.5 text-[11px] text-charcoal-700">
+                {zoneKey.replace(/_/g, " ")}: {matCode.replace(/_/g, " ")}
+                <button
+                  type="button"
+                  aria-label={`Remove ${zoneKey} material chip`}
+                  onClick={() => updateChipIntent((d) => {
+                    const mats = { ...(d.materials ?? {}) };
+                    delete mats[zoneKey];
+                    return { ...d, materials: mats };
+                  })}
+                  className="text-charcoal-400 hover:text-charcoal"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+            {(activeIntent.add_elements ?? []).map((el, idx) => (
+              <span key={`${el.symbol_id}-${idx}`} className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                + {el.symbol_id.replace(/_/g, " ")} ({el.facade})
+                <button
+                  type="button"
+                  aria-label={`Remove add ${el.symbol_id} chip`}
+                  onClick={() => updateChipIntent((d) => ({
+                    ...d,
+                    add_elements: (d.add_elements ?? []).filter((_, i) => i !== idx),
+                  }))}
+                  className="text-emerald-700 hover:text-emerald-950"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+            {(activeIntent.remove_element_types ?? []).map((rm) => (
+              <span key={rm} className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-800">
+                − {rm.replace(/_/g, " ")}
+                <button
+                  type="button"
+                  aria-label={`Remove delete ${rm} chip`}
+                  onClick={() => updateChipIntent((d) => ({
+                    ...d,
+                    remove_element_types: (d.remove_element_types ?? []).filter((x) => x !== rm),
+                  }))}
+                  className="text-rose-700 hover:text-rose-950"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+
+          {activeIntent.clarifying_question && (
+            <div
+              data-testid="ai-clarifying-question"
+              className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-2 text-[11px] text-amber-950"
+            >
+              <div className="flex items-start gap-1.5 font-medium">
+                <HelpCircle className="mt-0.5 size-3.5 shrink-0 text-amber-700" />
+                <span>{activeIntent.clarifying_question}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {CLARIFYING_QUICK_ANSWERS.map((qa) => (
+                  <button
+                    key={qa.label}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      onPromptChange(qa.prompt);
+                      onGenerate(qa.prompt);
+                    }}
+                    className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-charcoal hover:bg-amber-100/60"
+                  >
+                    {qa.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Live AI Proposal Card */}
       {preview && (
         <div
@@ -312,9 +519,11 @@ export function CopilotBar({
                   )}
                   {preview.proposal.source === "style_transfer"
                     ? "Style DNA · Instant"
-                    : preview.proposal.engine === "llm_assisted_v1"
-                      ? "AI Architect · Live"
-                      : "Studio AI · Instant"}
+                    : preview.proposal.intent_source === "llm"
+                      ? "AI Intent"
+                      : preview.proposal.engine === "llm_assisted_v1"
+                        ? "AI Architect · Live"
+                        : "Studio AI · Instant"}
                 </Badge>
                 {preview.comparingBefore && (
                   <Badge tone="warning" className="font-semibold">

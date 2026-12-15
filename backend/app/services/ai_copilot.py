@@ -8,9 +8,14 @@ validates every proposal through free_strips + verify_design.
 from __future__ import annotations
 
 import copy
+import logging
 import re
-from typing import Any
+from typing import Any, Literal
 
+import httpx
+
+from app.core.config import get_settings
+from app.core.errors import AppError
 from app.schemas.geometry import ZONES, ElevationDesign, StructureGeometry
 from app.services.catalog import MATERIALS
 from app.services.elevation_engine import (
@@ -24,6 +29,18 @@ from app.services.elevation_engine import (
     structural_rects,
     verify_design,
 )
+from app.services.llm_intent import (
+    SYMBOL_ID_TO_ELEMENT_TYPE,
+    DesignIntent,
+    IntentElementAdd,
+    build_allowed_catalog,
+    detect_language,
+    parse_design_intent,
+    validate_intent_against_allowed,
+)
+from app.services.usage import check_llm_copilot_quota, record_llm_copilot_call
+
+logger = logging.getLogger("app.ai_copilot")
 
 ENGINE_DETERMINISTIC = "deterministic_architectural_v1"
 
@@ -298,7 +315,11 @@ ADDITIVE_PATTERNS: list[tuple[tuple[str, ...], str]] = [
 
 def _has_negation(prompt_l: str, phrase: str) -> bool:
     escaped = re.escape(phrase)
-    return bool(re.search(rf"\b(?:no|without|remove|delete|drop|strip|hide|clear)\s+(?:the\s+|all\s+)?{escaped}s?\b", prompt_l))
+    if re.search(rf"\b(?:no|without|remove|delete|drop|strip|hide|clear)\s+(?:the\s+|all\s+)?{escaped}s?\b", prompt_l):
+        return True
+    if re.search(rf"\b{escaped}s?\s+(?:venaam|venam|vendam|illa|illama|thevaiyillai)\b", prompt_l):
+        return True
+    return f"{phrase} வேண்டாம்" in prompt_l
 
 
 def _contains_kw(prompt_l: str, kw: str) -> bool:
@@ -321,8 +342,15 @@ def _detect_materials(prompt_l: str, budget_tier: str, valid_codes: set[str]) ->
     is_econ = budget_tier in ("budget", "economy")
     is_lux = budget_tier in ("luxury", "premium")
 
-    # Primary wall paints / plasters
-    if _contains_kw(prompt_l, "white plaster") or _contains_kw(prompt_l, "white stucco") or _contains_kw(prompt_l, "warm white") or _contains_kw(prompt_l, "white"):
+    # Primary wall paints / plasters (English + Tamil/Tanglish colour cues)
+    if (
+        _contains_kw(prompt_l, "white plaster")
+        or _contains_kw(prompt_l, "white stucco")
+        or _contains_kw(prompt_l, "warm white")
+        or _contains_kw(prompt_l, "white")
+        or _contains_kw(prompt_l, "vellai")
+        or "வெள்ளை" in prompt_l
+    ):
         zones_patch["walls_primary"] = _pick_valid("paint_warm_white", valid_codes, "paint_warm_white")
     elif _contains_kw(prompt_l, "ivory"):
         zones_patch["walls_primary"] = _pick_valid("paint_ivory", valid_codes, "paint_warm_white")
@@ -339,7 +367,7 @@ def _detect_materials(prompt_l: str, budget_tier: str, valid_codes: set[str]) ->
         wood_mat = "wood_hpl_walnut" if is_econ else "wood_walnut"
     elif _contains_kw(prompt_l, "oak"):
         wood_mat = "wood_hpl_oak"
-    elif _contains_kw(prompt_l, "wood") or _contains_kw(prompt_l, "timber"):
+    elif _contains_kw(prompt_l, "wood") or _contains_kw(prompt_l, "timber") or _contains_kw(prompt_l, "maram") or "மரம்" in prompt_l:
         wood_mat = "wood_hpl_oak" if is_econ else "wood_teak"
     if wood_mat:
         wood_mat = _pick_valid(wood_mat, valid_codes, "wood_teak")
@@ -744,6 +772,229 @@ def _compute_changes(
     return changes
 
 
+def _infer_mood_from_prompt(prompt_l: str, materials: dict[str, str]) -> Literal["light", "dark", "warm", "earthy"] | None:
+    if any(_contains_kw(prompt_l, k) for k in ("dark", "charcoal", "black", "karuppu")):
+        return "dark"
+    if any(_contains_kw(prompt_l, k) for k in ("earthy", "terracotta", "sandstone", "clay", "brick")):
+        return "earthy"
+    if any(_contains_kw(prompt_l, k) for k in ("warm", "teak", "timber", "wood", "golden", "maram")):
+        return "warm"
+    if any(_contains_kw(prompt_l, k) for k in ("white", "vellai", "ivory", "light", "bright")) or "வெள்ளை" in prompt_l:
+        return "light"
+    prim = materials.get("walls_primary", "")
+    if "white" in prim or "ivory" in prim:
+        return "light"
+    if "charcoal" in prim or "black" in prim:
+        return "dark"
+    return None
+
+
+def _default_zone_for_symbol(el_type: str) -> str:
+    if el_type in ("vertical_fins", "horizontal_louvers", "sloped_chajja", "frame_box"):
+        return "windows"
+    if el_type in ("arched_portal", "canopy", "nameplate_plaque", "wall_sconce", "exterior_light", "gate_pillar_lamp"):
+        return "entrance"
+    if el_type in ("balcony_planter_greens", "jaali_screen", "cnc_screen"):
+        return "balcony"
+    if el_type in ("parapet_decor", "cornice"):
+        return "parapet"
+    if el_type in ("pergola", "rooftop_solar_array", "water_tank_screen"):
+        return "roof"
+    if el_type in ("compound_wall_gate", "parking_pergola", "ac_louver_screen", "planter_box"):
+        return "ground_floor"
+    return "columns"
+
+
+def extract_rules_intent(
+    prompt: str,
+    *,
+    facade_scope: str = "front",
+    budget_tier: str = "standard",
+    known_materials: set[str] | None = None,
+) -> DesignIntent:
+    """Parse English/Tamil/Tanglish prompt deterministically into a valid DesignIntent."""
+    valid_codes = set(known_materials) if known_materials else set(CATALOG_CODES)
+    allowed = build_allowed_catalog(valid_codes)
+    prompt_l = prompt.lower().strip()
+    eff_facade: Literal["front", "rear", "left", "right"] = "front"
+    for fac in ("rear", "left", "right"):
+        if _contains_kw(prompt_l, fac):
+            eff_facade = fac
+            break
+
+    matched_style: str | None = None
+    for kws, style_key, _label, _z_ov, _els in STYLE_PRESETS:
+        if any(_contains_kw(prompt_l, kw) for kw in kws):
+            matched_style = style_key
+            break
+
+    raw_budget = "budget" if budget_tier == "economy" else budget_tier
+    if _contains_kw(prompt_l, "luxury"):
+        raw_budget = "luxury"
+    elif _contains_kw(prompt_l, "premium"):
+        raw_budget = "premium"
+    elif _contains_kw(prompt_l, "budget") or _contains_kw(prompt_l, "economy") or _contains_kw(prompt_l, "affordable"):
+        raw_budget = "budget"
+
+    intent_budget: Literal["low", "medium", "high"] | None = (
+        "low" if raw_budget == "budget" else "high" if raw_budget in ("premium", "luxury") else "medium"
+    )
+
+    mat_info = _detect_materials(prompt_l, raw_budget, valid_codes)
+    materials = {k: v for k, v in mat_info["zones"].items() if k in allowed["material_zones"] and v in allowed["materials"]}
+
+    balcony_style: Literal["glass", "metal", "solid", "jaali"] | None = None
+    if _has_negation(prompt_l, "balcony") or "பால்கனி வேண்டாம்" in prompt_l or _contains_kw(prompt_l, "solid parapet"):
+        balcony_style = "solid"
+    elif _contains_kw(prompt_l, "glass railing") or _contains_kw(prompt_l, "glass balustrade"):
+        balcony_style = "glass"
+    elif _contains_kw(prompt_l, "jaali") or _contains_kw(prompt_l, "jali"):
+        balcony_style = "jaali"
+    elif _contains_kw(prompt_l, "metal railing"):
+        balcony_style = "metal"
+
+    remove_types: list[str] = []
+    for kws, el_types in REMOVAL_GROUPS:
+        for kw in kws:
+            if _has_negation(prompt_l, kw):
+                for et in sorted(el_types):
+                    if et in allowed["symbol_ids"] and et not in remove_types:
+                        remove_types.append(et)
+
+    add_els: list[IntentElementAdd] = []
+    seen_adds: set[str] = set()
+    for kws, el_type in ADDITIVE_PATTERNS:
+        for kw in kws:
+            if _contains_kw(prompt_l, kw) and not _has_negation(prompt_l, kw):
+                if el_type not in seen_adds and el_type not in remove_types and el_type in allowed["symbol_ids"]:
+                    seen_adds.add(el_type)
+                    add_els.append(IntentElementAdd(symbol_id=el_type, facade=eff_facade, zone=_default_zone_for_symbol(el_type)))
+                break
+
+    lighting_mood: Literal["daylight", "golden_hour", "dusk"] | None = None
+    if any(_contains_kw(prompt_l, kw) for kw in ("dusk", "night", "evening", "warm lights", "warm dusk", "glow", "uplight", "uplights")):
+        lighting_mood = "dusk"
+    elif any(_contains_kw(prompt_l, kw) for kw in ("golden hour", "golden", "sunset")):
+        lighting_mood = "golden_hour"
+    elif any(_contains_kw(prompt_l, kw) for kw in ("daylight", "day", "bright", "morning")):
+        lighting_mood = "daylight"
+
+    roof_profile: Literal["flat", "gable", "hip", "shed"] | None = None
+    if _contains_kw(prompt_l, "gable roof") or _contains_kw(prompt_l, "pitched roof") or _contains_kw(prompt_l, "sloped roof"):
+        roof_profile = "gable"
+    elif _contains_kw(prompt_l, "hip roof"):
+        roof_profile = "hip"
+    elif _contains_kw(prompt_l, "shed roof"):
+        roof_profile = "shed"
+    elif _contains_kw(prompt_l, "flat roof"):
+        roof_profile = "flat"
+
+    parapet_style: Literal["solid", "stepped", "louvered", "glass_railing", "perforated"] | None = None
+    if _contains_kw(prompt_l, "glass railing") or _contains_kw(prompt_l, "glass balustrade"):
+        parapet_style = "glass_railing"
+    elif _contains_kw(prompt_l, "louvered parapet") or _contains_kw(prompt_l, "slatted parapet"):
+        parapet_style = "louvered"
+    elif _contains_kw(prompt_l, "stepped parapet"):
+        parapet_style = "stepped"
+    elif _contains_kw(prompt_l, "perforated parapet") or _contains_kw(prompt_l, "jaali parapet"):
+        parapet_style = "perforated"
+    elif _contains_kw(prompt_l, "solid parapet"):
+        parapet_style = "solid"
+
+    mood = _infer_mood_from_prompt(prompt_l, materials)
+    nothing_matched = (
+        matched_style is None
+        and not materials
+        and balcony_style is None
+        and not add_els
+        and not remove_types
+        and lighting_mood is None
+        and roof_profile is None
+        and parapet_style is None
+        and mood is None
+    )
+    clarifying = (
+        "Could you share a preferred style or finish — for example Kerala tropical, Chettinad heritage, white minimalist, or teak louvers?"
+        if nothing_matched
+        else None
+    )
+
+    return DesignIntent(
+        style=matched_style,
+        colour_mood=mood,
+        materials=materials,
+        balcony_style=balcony_style,
+        budget_tier=intent_budget if nothing_matched is False else None,
+        add_elements=add_els,
+        remove_element_types=remove_types,
+        lighting_mood=lighting_mood,
+        roof_profile=roof_profile,
+        parapet_style=parapet_style,
+        notes=prompt.strip()[:200],
+        clarifying_question=clarifying,
+        language_detected=detect_language(prompt),
+    )
+
+
+def resolve_design_intent(
+    prompt: str,
+    *,
+    facade_scope: str = "front",
+    budget_tier: str = "standard",
+    known_materials: set[str] | None = None,
+    mode: str = "auto",
+    llm_client: httpx.Client | None = None,
+    db: Any = None,
+    user: Any = None,
+    project_id: str | None = None,
+    elevation_id: str | None = None,
+) -> tuple[DesignIntent, Literal["llm", "rules"], list[str]]:
+    """Resolve user text into a validated DesignIntent via LLM (if enabled/under quota) or rules fallback."""
+    settings = get_settings()
+    valid_codes = set(known_materials) if known_materials else set(CATALOG_CODES)
+    allowed = build_allowed_catalog(valid_codes)
+    warnings: list[str] = []
+
+    has_key = bool(settings.anthropic_api_key if settings.llm_provider == "anthropic" else settings.gemini_api_key)
+    wants_llm = mode != "rules" and (settings.llm_copilot_enabled or mode == "llm") and (has_key or llm_client is not None)
+
+    if wants_llm:
+        if db is not None and user is not None:
+            check_llm_copilot_quota(db, user, strict=True)
+        try:
+            intent = parse_design_intent(prompt, allowed, client=llm_client)
+            if db is not None and user is not None:
+                record_llm_copilot_call(
+                    db,
+                    user,
+                    project_id=project_id,
+                    elevation_id=elevation_id,
+                    provider=settings.llm_provider,
+                )
+            return intent, "llm", warnings
+        except AppError:
+            raise
+        except Exception:
+            logger.warning("llm_intent_fallback_to_rules", extra={"provider": settings.llm_provider})
+            warnings.append("AI intent parser temporarily unavailable — applied instant Studio AI rules.")
+
+    rules_intent = extract_rules_intent(
+        prompt,
+        facade_scope=facade_scope,
+        budget_tier=budget_tier,
+        known_materials=valid_codes,
+    )
+    return rules_intent, "rules", warnings
+
+
+_MOOD_WALL_MATERIAL: dict[str, tuple[str, str]] = {
+    "light": ("paint_warm_white", "stone_kota_grey"),
+    "dark": ("paint_charcoal", "stone_kadappa_black"),
+    "warm": ("texture_weather_coat", "cladding_wpc_teak_fluted"),
+    "earthy": ("texture_rustic_plaster", "stone_sandstone_beige"),
+}
+
+
 def run_design_copilot(
     prompt: str,
     geometry: dict[str, Any],
@@ -754,6 +1005,13 @@ def run_design_copilot(
     budget: str | None = None,
     creativity_level: str = "balanced",
     known_materials: set[str] | None = None,
+    confirmed_intent: DesignIntent | dict[str, Any] | None = None,
+    mode: str = "auto",
+    llm_client: httpx.Client | None = None,
+    db: Any = None,
+    user: Any = None,
+    project_id: str | None = None,
+    elevation_id: str | None = None,
 ) -> dict[str, Any]:
     """Translate a natural-language elevation prompt into a verified ElevationDesign proposal."""
     g = StructureGeometry.model_validate(geometry)
@@ -763,9 +1021,30 @@ def run_design_copilot(
     if known_materials:
         valid_codes = set(known_materials)
 
-    prompt_l = prompt.lower().strip()
-    warnings: list[str] = []
+    allowed = build_allowed_catalog(valid_codes)
+    if confirmed_intent is not None:
+        resolved_intent = (
+            confirmed_intent
+            if isinstance(confirmed_intent, DesignIntent)
+            else validate_intent_against_allowed(confirmed_intent, allowed)
+        )
+        intent_source: Literal["llm", "rules"] = "llm" if get_settings().llm_copilot_enabled and mode != "rules" else "rules"
+        warnings: list[str] = []
+    else:
+        resolved_intent, intent_source, warnings = resolve_design_intent(
+            prompt,
+            facade_scope=facade_scope,
+            budget_tier=budget or budget_tier,
+            known_materials=valid_codes,
+            mode=mode,
+            llm_client=llm_client,
+            db=db,
+            user=user,
+            project_id=project_id,
+            elevation_id=elevation_id,
+        )
 
+    prompt_l = prompt.lower().strip()
     constraints = analyze_facade_constraints(g)
     top_h = float(constraints["built_top_h"])
     parapet_h = float((proposed.get("parapet_config") or {}).get("height_m") or g.roof.parapet_height)
@@ -780,17 +1059,27 @@ def run_design_copilot(
 
     # 1. Style / Theme Intent
     matched_preset: tuple[str, str, dict[str, str], list[str]] | None = None
-    for kws, style_key, theme_label, z_ov, def_els in STYLE_PRESETS:
-        if any(_contains_kw(prompt_l, kw) for kw in kws):
-            matched_preset = (style_key, theme_label, z_ov, def_els)
-            break
-
-    if matched_preset:
-        style_key, _, z_ov, _ = matched_preset
-        proposed["style"] = style_key
-        for zk, zv in z_ov.items():
-            if zk in ZONES:
-                proposed["zones"][zk] = _pick_valid(zv, valid_codes, proposed["zones"][zk])
+    if confirmed_intent is not None or intent_source == "llm":
+        if resolved_intent.style and resolved_intent.style in STYLES:
+            proposed["style"] = resolved_intent.style
+            for _kws, style_key, theme_label, z_ov, def_els in STYLE_PRESETS:
+                if style_key == resolved_intent.style:
+                    matched_preset = (style_key, theme_label, z_ov, def_els)
+                    for zk, zv in z_ov.items():
+                        if zk in ZONES:
+                            proposed["zones"][zk] = _pick_valid(zv, valid_codes, proposed["zones"][zk])
+                    break
+    else:
+        for kws, style_key, theme_label, z_ov, def_els in STYLE_PRESETS:
+            if any(_contains_kw(prompt_l, kw) for kw in kws):
+                matched_preset = (style_key, theme_label, z_ov, def_els)
+                break
+        if matched_preset:
+            style_key, _, z_ov, _ = matched_preset
+            proposed["style"] = style_key
+            for zk, zv in z_ov.items():
+                if zk in ZONES:
+                    proposed["zones"][zk] = _pick_valid(zv, valid_codes, proposed["zones"][zk])
 
     is_bold = creativity_level == "bold"
     if is_bold and not matched_preset:
@@ -809,7 +1098,9 @@ def run_design_copilot(
     # 2. Budget Tier Intent (aligned with ElevationDesign.budget: budget | standard | premium | luxury)
     raw_budget = budget or budget_tier
     eff_budget = "budget" if raw_budget == "economy" else raw_budget
-    if _contains_kw(prompt_l, "luxury"):
+    if (confirmed_intent is not None or intent_source == "llm") and resolved_intent.budget_tier:
+        eff_budget = {"low": "budget", "medium": "standard", "high": "premium"}[resolved_intent.budget_tier]
+    elif _contains_kw(prompt_l, "luxury"):
         eff_budget = "luxury"
     elif _contains_kw(prompt_l, "premium"):
         eff_budget = "premium"
@@ -835,20 +1126,35 @@ def run_design_copilot(
         proposed["budget"] = "standard"
 
     # 3. Material & Colour Overrides
-    mat_info = _detect_materials(prompt_l, eff_budget, valid_codes)
-    for zk, zv in mat_info["zones"].items():
-        if zk in ZONES:
-            proposed["zones"][zk] = zv
+    mat_info: dict[str, Any] = {"zones": {}, "element_mats": {}}
+    if confirmed_intent is not None or intent_source == "llm":
+        if resolved_intent.colour_mood and resolved_intent.colour_mood in _MOOD_WALL_MATERIAL:
+            p_mat, p_sec = _MOOD_WALL_MATERIAL[resolved_intent.colour_mood]
+            proposed["zones"]["walls_primary"] = _pick_valid(p_mat, valid_codes, proposed["zones"]["walls_primary"])
+            if "walls_secondary" not in resolved_intent.materials:
+                proposed["zones"]["walls_secondary"] = _pick_valid(p_sec, valid_codes, proposed["zones"]["walls_secondary"])
+        for zk, zv in resolved_intent.materials.items():
+            if zk in ZONES:
+                proposed["zones"][zk] = _pick_valid(zv, valid_codes, proposed["zones"][zk])
+    else:
+        mat_info = _detect_materials(prompt_l, eff_budget, valid_codes)
+        for zk, zv in mat_info["zones"].items():
+            if zk in ZONES:
+                proposed["zones"][zk] = zv
 
     # 4. Removals / Cleanup (respecting locked=True)
     remove_types: set[str] = set()
     clear_all_unlocked = False
-    if _contains_kw(prompt_l, "clear front") or _contains_kw(prompt_l, "clear all") or _contains_kw(prompt_l, "clean modern") or _contains_kw(prompt_l, "minimalist clean"):
-        clear_all_unlocked = True
-    for kws, el_types in REMOVAL_GROUPS:
-        for kw in kws:
-            if _has_negation(prompt_l, kw):
-                remove_types |= el_types
+    if confirmed_intent is not None or intent_source == "llm":
+        for sid in resolved_intent.remove_element_types:
+            remove_types.add(SYMBOL_ID_TO_ELEMENT_TYPE.get(sid, sid))
+    else:
+        if _contains_kw(prompt_l, "clear front") or _contains_kw(prompt_l, "clear all") or _contains_kw(prompt_l, "clean modern") or _contains_kw(prompt_l, "minimalist clean"):
+            clear_all_unlocked = True
+        for kws, el_types in REMOVAL_GROUPS:
+            for kw in kws:
+                if _has_negation(prompt_l, kw):
+                    remove_types |= el_types
 
     if clear_all_unlocked or remove_types:
         kept_els: list[dict[str, Any]] = []
@@ -866,12 +1172,18 @@ def run_design_copilot(
 
     # 5. Additive Elements (explicitly requested, or cohesive preset defaults)
     requested_types: list[str] = []
-    for kws, el_type in ADDITIVE_PATTERNS:
-        for kw in kws:
-            if _contains_kw(prompt_l, kw) and not _has_negation(prompt_l, kw) and el_type not in requested_types:
-                if el_type not in remove_types:
-                    requested_types.append(el_type)
-                break
+    if confirmed_intent is not None or intent_source == "llm":
+        for item in resolved_intent.add_elements:
+            et = SYMBOL_ID_TO_ELEMENT_TYPE.get(item.symbol_id, item.symbol_id)
+            if et not in requested_types and et not in remove_types:
+                requested_types.append(et)
+    else:
+        for kws, el_type in ADDITIVE_PATTERNS:
+            for kw in kws:
+                if _contains_kw(prompt_l, kw) and not _has_negation(prompt_l, kw) and el_type not in requested_types:
+                    if el_type not in remove_types:
+                        requested_types.append(el_type)
+                    break
 
     if not requested_types and not clear_all_unlocked and not remove_types and matched_preset:
         requested_types = list(matched_preset[3])
@@ -930,7 +1242,11 @@ def run_design_copilot(
     # 6. Roof & Parapet Intents
     ro = dict(proposed.get("roof_override") or {})
     roof_changed = False
-    if _contains_kw(prompt_l, "gable roof") or _contains_kw(prompt_l, "pitched roof") or _contains_kw(prompt_l, "sloped roof") or (_contains_kw(prompt_l, "kerala") and not _contains_kw(prompt_l, "flat roof")):
+    if (confirmed_intent is not None or intent_source == "llm") and resolved_intent.roof_profile:
+        prof = resolved_intent.roof_profile
+        ro.update({"profile": prof, "pitch_deg": 0.0 if prof == "flat" else 22.0, "overhang_m": 0.3 if prof == "flat" else 0.75, "ridge_trim": True})
+        roof_changed = True
+    elif _contains_kw(prompt_l, "gable roof") or _contains_kw(prompt_l, "pitched roof") or _contains_kw(prompt_l, "sloped roof") or (_contains_kw(prompt_l, "kerala") and not _contains_kw(prompt_l, "flat roof")):
         ro.update({"profile": "gable", "pitch_deg": 24.0, "overhang_m": 0.75, "ridge_trim": True})
         if _contains_kw(prompt_l, "kerala") or _contains_kw(prompt_l, "tropical") or _contains_kw(prompt_l, "clay"):
             ro["roof_material"] = _pick_valid("roof_clay_mangalore", valid_codes, proposed["zones"]["roof"])
@@ -953,7 +1269,24 @@ def run_design_copilot(
 
     pc = dict(proposed.get("parapet_config") or {})
     parapet_changed = False
-    if _contains_kw(prompt_l, "glass railing") or _contains_kw(prompt_l, "glass balustrade"):
+    if resolved_intent.balcony_style in ("glass", "metal", "solid", "jaali"):
+        proposed["balcony_style"] = resolved_intent.balcony_style
+        if resolved_intent.balcony_style == "glass":
+            proposed["zones"]["railing"] = _pick_valid("glass_clear", valid_codes, proposed["zones"]["railing"])
+        elif resolved_intent.balcony_style == "solid":
+            proposed["zones"]["railing"] = _pick_valid("paint_warm_white", valid_codes, proposed["zones"]["railing"])
+        elif resolved_intent.balcony_style == "jaali":
+            proposed["zones"]["railing"] = _pick_valid("tile_terracotta_jaali", valid_codes, proposed["zones"]["railing"])
+
+    eff_parapet_style = resolved_intent.parapet_style if (confirmed_intent is not None or intent_source == "llm") else None
+    if eff_parapet_style:
+        pc["style"] = eff_parapet_style
+        if eff_parapet_style == "glass_railing":
+            pc["terrace_railing_style"] = "glass"
+            pc["terrace_railing_material"] = _pick_valid("glass_clear", valid_codes, "glass_clear")
+            proposed["balcony_style"] = "glass"
+        parapet_changed = True
+    elif _contains_kw(prompt_l, "glass railing") or _contains_kw(prompt_l, "glass balustrade"):
         pc["style"] = "glass_railing"
         pc["terrace_railing_style"] = "glass"
         pc["terrace_railing_material"] = _pick_valid("glass_clear", valid_codes, "glass_clear")
@@ -980,7 +1313,16 @@ def run_design_copilot(
 
     # 7. Lighting Mood Intent
     lighting_mood: str | None = None
-    if any(_contains_kw(prompt_l, kw) for kw in ("dusk", "night", "evening", "warm lights", "warm dusk", "glow", "uplight", "uplights")):
+    if (confirmed_intent is not None or intent_source == "llm") and resolved_intent.lighting_mood:
+        lighting_mood = resolved_intent.lighting_mood
+        if lighting_mood == "dusk":
+            proposed["lighting"]["facade_uplights"] = True
+            proposed["lighting"]["cove_lighting"] = True
+            proposed["lighting"]["color_temperature_k"] = 2700
+            proposed["lighting"]["intensity"] = 1.4
+        elif lighting_mood == "golden_hour":
+            proposed["lighting"]["color_temperature_k"] = 3000
+    elif any(_contains_kw(prompt_l, kw) for kw in ("dusk", "night", "evening", "warm lights", "warm dusk", "glow", "uplight", "uplights")):
         lighting_mood = "dusk"
         proposed["lighting"]["facade_uplights"] = True
         proposed["lighting"]["cove_lighting"] = True
@@ -1030,4 +1372,6 @@ def run_design_copilot(
         "changes": changes,
         "warnings": warnings,
         "engine": ENGINE_DETERMINISTIC,
+        "intent_source": intent_source,
+        "understood_intent": resolved_intent.model_dump(),
     }

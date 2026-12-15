@@ -11,6 +11,7 @@ import {
   type CopilotBudgetTier,
   type CopilotFacadeScope,
   type CopilotResponse,
+  type DesignIntent,
   type ElevationDesign,
   type FacadeAdvisorResponse,
   type FacingDirection,
@@ -94,6 +95,7 @@ export default function ElevationScreen() {
   const [copilotScope, setCopilotScope] = useState<CopilotFacadeScope>("front");
   const [copilotBudget, setCopilotBudget] = useState<CopilotBudgetTier>("standard");
   const [copilotProposal, setCopilotProposal] = useState<CopilotResponse | null>(null);
+  const [editedIntent, setEditedIntent] = useState<DesignIntent | null>(null);
   const [comparingBefore, setComparingBefore] = useState(false);
 
   // Climate Advisor state
@@ -161,7 +163,7 @@ export default function ElevationScreen() {
     setComment("");
   }
 
-  async function runCopilot(overridePrompt?: string) {
+  async function runCopilot(overridePrompt?: string, confirmedIntent?: DesignIntent) {
     const promptText = (overridePrompt ?? copilotPrompt).trim();
     if (promptText.length < 3) {
       Alert.alert("Enter a prompt", "Describe the facade changes you want (at least 3 characters).");
@@ -174,8 +176,10 @@ export default function ElevationScreen() {
         current_design: activeDesign,
         facade_scope: copilotScope,
         budget_tier: copilotBudget,
+        confirmed_intent: confirmedIntent,
       });
       setCopilotProposal(res);
+      setEditedIntent(null);
       setComparingBefore(false);
       if (res.lighting_mood === "dusk") setNight(true);
       else if (res.lighting_mood === "daylight") setNight(false);
@@ -406,9 +410,40 @@ export default function ElevationScreen() {
               {copilotProposal && (
                 <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line }}>
                   <View style={[s.row, { justifyContent: "space-between", marginBottom: 6 }]}>
-                    <Badge label={copilotProposal.engine === "llm_assisted_v1" ? "AI Architect · LLM" : "AI Architect"} tone="bronze" />
+                    <Badge label={copilotProposal.intent_source === "llm" ? "AI Intent" : "Studio AI · Instant"} tone={copilotProposal.intent_source === "llm" ? "info" : "bronze"} />
                     {comparingBefore && <Badge label="Showing Before" tone="warning" />}
                   </View>
+                  {(editedIntent ?? copilotProposal.understood_intent) && (() => {
+                    const ui = editedIntent ?? copilotProposal.understood_intent!;
+                    return (
+                      <View style={{ backgroundColor: colors.warm, borderRadius: 10, padding: 10, marginBottom: 8, borderWidth: 1, borderColor: colors.line }}>
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: colors.charcoal, marginBottom: 6 }}>I understood:</Text>
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                          {ui.style ? <Chip label={`Style: ${ui.style} ×`} selected onPress={() => setEditedIntent({ ...ui, style: null })} /> : null}
+                          {ui.colour_mood ? <Chip label={`Mood: ${ui.colour_mood} ×`} selected onPress={() => setEditedIntent({ ...ui, colour_mood: null })} /> : null}
+                          {ui.balcony_style ? <Chip label={`Balcony: ${ui.balcony_style} ×`} selected onPress={() => setEditedIntent({ ...ui, balcony_style: null })} /> : null}
+                          {ui.budget_tier ? <Chip label={`Budget: ${ui.budget_tier} ×`} selected onPress={() => setEditedIntent({ ...ui, budget_tier: null })} /> : null}
+                          {(ui.add_elements ?? []).map((el, i) => (
+                            <Chip key={`${el.symbol_id}-${i}`} label={`+ ${el.symbol_id.replace(/_/g, " ")} ×`} onPress={() => setEditedIntent({ ...ui, add_elements: ui.add_elements.filter((_, j) => j !== i) })} />
+                          ))}
+                        </View>
+                        {ui.clarifying_question ? (
+                          <View style={{ marginTop: 8 }}>
+                            <Muted style={{ fontSize: 12, marginBottom: 4 }}>{ui.clarifying_question}</Muted>
+                            <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                              <Chip label="White minimalist" onPress={() => { const pr = "Modern minimalist white plaster facade"; setCopilotPrompt(pr); void runCopilot(pr); }} />
+                              <Chip label="Kerala teak" onPress={() => { const pr = "Kerala tropical with teak louvers"; setCopilotPrompt(pr); void runCopilot(pr); }} />
+                            </View>
+                          </View>
+                        ) : null}
+                        {editedIntent ? (
+                          <View style={{ marginTop: 8 }}>
+                            <Button small variant="accent" title="Re-apply edited chips" loading={busy === "copilot"} onPress={() => void runCopilot(undefined, editedIntent)} />
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })()}
                   <Text style={{ fontSize: 14, fontWeight: "600", color: colors.charcoal, marginBottom: 6 }}>{copilotProposal.summary}</Text>
                   {copilotProposal.changes.map((ch, idx) => (
                     <Muted key={`${ch.category}-${idx}`} style={{ fontSize: 12 }}>• {ch.description}</Muted>

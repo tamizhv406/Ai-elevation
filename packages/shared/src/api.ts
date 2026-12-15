@@ -2,7 +2,7 @@
 // and the mobile app (bearer tokens with automatic refresh).
 import type { HomeScene } from "./home-scene";
 import type {
-  ActivityItem, ApplyTemplateResponse, ApplyZoneRequest, Approval, AuthResponse, BuildingInput, Comment, CopilotRequest, CopilotResponse, Customer, DashboardData, DesignTemplate,
+  ActivityItem, ApplyTemplateResponse, ApplyZoneRequest, Approval, AuthResponse, BuildingInput, Comment, CopilotParseRequest, CopilotParseResponse, CopilotRequest, CopilotResponse, Customer, DashboardData, DesignTemplate,
   DimensionUnit, Elevation, ElevationDesign, ElevationDetail, ElevationFeedbackResponse, ElevationVersion, FacadeAdvisorRequest, FacadeAdvisorResponse, GenerationJob, GeneratePreferences, InputKind,
   Issue, Material, Message, MixDesignsRequest, MixDesignsResponse, Notification, Page, PhotoDetectionsPatchRequest, PhotoDetectionsPatchResponse, PhotorealRenderOut, PhotorealRenderRequest, Plan, Project, ProjectInput,
   RecipeCatalogSummary, StructureGeometry, StructureSummary, StructureValidationReport, StructureVersion, StyleInfo, StyleTransferRequest, StyleTransferResponse, User, ZoneDefinition,
@@ -281,6 +281,8 @@ export class ApiClient {
     rebase: (id: string) => this.post<Message>(`/elevations/${id}/rebase`),
     duplicate: (id: string, name?: string) => this.post<Elevation>(`/elevations/${id}/duplicate`, name ? { name } : undefined),
     regenerate: (id: string) => this.post<ElevationVersion>(`/elevations/${id}/regenerate`),
+    parseCopilotIntent: (id: string, body: CopilotParseRequest) =>
+      this.post<CopilotParseResponse>(`/elevations/${id}/copilot/parse`, body),
     copilot: (id: string, body: CopilotRequest) => this.post<CopilotResponse>(`/elevations/${id}/copilot`, body),
     styleTransfer: (id: string, body: StyleTransferRequest) =>
       this.post<StyleTransferResponse>(`/elevations/${id}/style-transfer`, body),

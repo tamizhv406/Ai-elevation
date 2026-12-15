@@ -92,6 +92,8 @@ describe("mobile parity routes and viewer smoke checks", () => {
     assert.match(elevScreen, /onZoneApplied/);
     assert.match(elevScreen, /saveAsTemplate/);
     assert.match(elevScreen, /submitFeedback/);
+    assert.match(elevScreen, /I understood:/);
+    assert.match(elevScreen, /AI Intent/);
     assert.match(elevScreen, /!isCustomer && <Chip label="Edit"/);
   });
 
