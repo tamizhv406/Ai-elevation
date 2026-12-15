@@ -34,6 +34,13 @@ storage/
 *.log
 backend/tests/data/*.pdf
 !backend/tests/data/README.md
+backend/benchmark/photos/*.jpg
+backend/benchmark/photos/*.jpeg
+backend/benchmark/photos/*.png
+backend/benchmark/reports/*.csv
+!backend/benchmark/photos/.gitkeep
+!backend/benchmark/reports/.gitkeep
+!backend/benchmark/ground_truth.csv
 
 # secrets
 .env
