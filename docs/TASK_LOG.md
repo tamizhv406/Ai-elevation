@@ -21,3 +21,6 @@
 - Split `backend/benchmark/run_benchmark.py` into `--mode metric` (skipping unmeasured rows with explicit counts) and `--mode counts` (window/door P/R and floor exact-match only, never printing width/height error) with separate `Public Dataset` vs `Own Measured Houses` tables.
 - Added `backend/benchmark/import_public_dataset.py` to import locally downloaded CMP Facade XML/PNG annotations with `notes="public_dataset"` and empty unlabelled columns (`true_width_m`, `true_height_m`, `floors`).
 - Documented CMP license/format caveats and honest evaluation rules in `backend/benchmark/README.md`, added the unmeasured benchmark placeholder in `docs/AI_PIPELINE.md`, and expanded `backend/tests/test_benchmark.py`.
+- Safely extracted the 378-photo CMP Facade base zip outside git (`C:\datasets\cmp_base`) after a clean zip-slip check and updated `import_public_dataset.py` to parse CMP's rootless `<object>` XML fragments and nested `base/` layout.
+- Ran the `--mode counts` detection baseline on all 378 CMP Facade photos (`84%` window precision / `45%` recall, `35%` door precision / `29%` recall) and visually inspected the top 10 error facades.
+- Recorded the dated CMP Facade baseline and accuracy limitations in `docs/AI_PIPELINE.md` without inventing metric or Indian-house numbers.

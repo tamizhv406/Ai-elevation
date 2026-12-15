@@ -116,6 +116,19 @@ The core generator is **deterministic and rule-based**, not a generative neural 
 * **No real-world accuracy benchmark yet:** Synthetic fixtures in `backend/tests/fixtures.py`, `backend/tests/test_benchmark.py`, and blueprint integration tests verify pipeline contracts, while `backend/benchmark/run_benchmark.py` supports `--mode counts` and `--mode metric`.
 * **Blender / CAD:** Not used in the pipeline; native CAD conversion requires a future worker adapter (e.g. IfcOpenShell / Blender).
 
-## Benchmark Results (Not Measured Yet)
+## Public-dataset detection baseline (CMP Facade base, 2026-12-15)
 
-Real-world photo accuracy numbers have **not** been measured yet. Populate `backend/benchmark/ground_truth.csv` using `backend/benchmark/import_public_dataset.py` (for public detection counts) and personally measured house photos, then run `python benchmark/run_benchmark.py --mode counts` and `--mode metric` before publishing real accuracy metrics here.
+* **Dataset:** CMP Facade Database — base subset (`378` rectified facade photos; R. Tyleček and R. Šára, GCPR 2013, **CC BY-SA**).
+* **Warning:** *Detection on mostly European facades. Not a width/height accuracy result. Not representative of Indian houses.*
+
+```text
+Photo Detection Benchmark Summary — Counts Mode (378 photo(s))
+
+[Public Dataset] (378 photo(s))
+==============================================================================
+Photos            Win P/R       Door P/R     Floors Exact     Warnings (T/O/B)
+------------------------------------------------------------------------------
+378               84%/45%        35%/29%              n/a 178/336/177 (any 337)
+------------------------------------------------------------------------------
+Warnings triggered -> tilt: 178, occlusion: 336, blur: 177, any: 337/378
+```

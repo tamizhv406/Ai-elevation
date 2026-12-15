@@ -32,14 +32,24 @@ CMP_0_BASED_DOOR = 6
 
 
 def _parse_cmp_xml(xml_path: Path, *, include_doors: bool = True) -> tuple[int, int | None]:
-    """Count `window` and `door` objects from a CMP-style facade XML annotation file."""
-    tree = ET.parse(xml_path)
-    root = tree.getroot()
+    """Count `window` and `door` objects from a CMP-style facade XML annotation file.
+
+    Handles both single-root `<annotation>` XML and real CMP Facade multi-root
+    `<object>...</object>` fragments where no outer root element is present.
+    """
+    raw = xml_path.read_text(encoding="utf-8", errors="replace").strip()
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        body = raw
+        if body.startswith("<?xml"):
+            _, _, body = body.partition("?>")
+        root = ET.fromstring(f"<annotation>\n{body}\n</annotation>")
     windows = 0
     doors = 0
     saw_door_field = False
 
-    for obj in root.findall(".//object"):
+    for obj in root.findall(".//object") if root.tag != "object" else [root]:
         label_name = ""
         for tag in ("labelname", "name", "class"):
             el = obj.find(tag)
@@ -50,9 +60,10 @@ def _parse_cmp_xml(xml_path: Path, *, include_doors: bool = True) -> tuple[int, 
             lbl = obj.find("label")
             if lbl is not None and lbl.text:
                 txt = lbl.text.strip()
-                if txt == str(CMP_1_BASED_WINDOW):
+                # label_names.txt in CMP-base uses 3=window, 4=door
+                if txt == "3":
                     label_name = "window"
-                elif txt == str(CMP_1_BASED_DOOR):
+                elif txt == "4":
                     label_name = "door"
         if label_name == "window":
             windows += 1
@@ -142,12 +153,11 @@ def import_public_dataset(
     png_count = 0
     skipped = 0
 
-    for img_path in sorted(src_dir.iterdir()):
+    for img_path in sorted(src_dir.rglob("*")):
         if not img_path.is_file() or img_path.suffix.lower() not in (".jpg", ".jpeg"):
             continue
-        stem = img_path.stem
-        xml_path = src_dir / f"{stem}.xml"
-        png_label_path = src_dir / f"{stem}.png"
+        xml_path = img_path.with_suffix(".xml")
+        png_label_path = img_path.with_suffix(".png")
 
         if xml_path.exists():
             windows, doors = _parse_cmp_xml(xml_path, include_doors=include_doors)

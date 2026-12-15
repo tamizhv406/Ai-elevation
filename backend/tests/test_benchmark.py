@@ -200,3 +200,40 @@ def test_import_public_dataset_reads_local_cmp_xml_and_png(tmp_path: Path):
     assert rows["cmp_002.jpg"]["doors"] == "1"
     assert rows["cmp_002.jpg"]["floors"] == ""
     assert rows["cmp_002.jpg"]["notes"] == "public_dataset"
+
+
+def test_import_public_dataset_handles_nested_base_and_rootless_cmp_xml(tmp_path: Path):
+    """Matches the real CMP_facade_DB_base layout: `<root>/base/*.jpg` + rootless `<object>` XML fragments."""
+    ds_dir = tmp_path / "cmp_extracted"
+    nested = ds_dir / "base"
+    nested.mkdir(parents=True)
+    bdir = tmp_path / "benchmark"
+    (bdir / "photos").mkdir(parents=True)
+
+    _draw_synthetic_house(nested / "cmp_b0001.jpg", floors=2, windows_per_floor=2, with_door=True)
+    (nested / "cmp_b0001.xml").write_text(
+        "<object>\n<label>\n2\n</label>\n<labelname>\nfacade\n</labelname>\n</object>\n"
+        "<object>\n<label>\n3\n</label>\n<labelname>\nwindow\n</labelname>\n</object>\n"
+        "<object>\n<label>\n3\n</label>\n<labelname>\nwindow\n</labelname>\n</object>\n"
+        "<object>\n<label>\n3\n</label>\n<labelname>\nwindow\n</labelname>\n</object>\n"
+        "<object>\n<label>\n4\n</label>\n<labelname>\ndoor\n</labelname>\n</object>\n",
+        encoding="utf-8",
+    )
+    # Companion colormap PNG should be ignored once XML matched
+    cv2.imencode(".png", np.full((64, 64, 3), 85, dtype=np.uint8))[1].tofile(str(nested / "cmp_b0001.png"))
+
+    res = import_public_dataset(ds_dir, benchmark_dir=bdir)
+    assert res["imported"] == 1
+    assert res["xml_count"] == 1
+    assert res["png_count"] == 0
+    assert (bdir / "photos" / "cmp_b0001.jpg").exists()
+
+    with res["ground_truth_csv"].open("r", encoding="utf-8", newline="") as fh:
+        rows = {r["photo_file"]: r for r in csv.DictReader(fh)}
+    row = rows["cmp_b0001.jpg"]
+    assert row["windows"] == "3"
+    assert row["doors"] == "1"
+    assert row["true_width_m"] == ""
+    assert row["true_height_m"] == ""
+    assert row["floors"] == ""
+    assert row["notes"] == "public_dataset"
