@@ -221,6 +221,8 @@ export class ApiClient {
       this.patch<BuildingInput>(`/floor-plans/${id}/footprint`, b),
     updatePhotoDetections: (id: string, b: PhotoDetectionsPatchRequest) =>
       this.patch<PhotoDetectionsPatchResponse>(`/uploads/${id}/photo-detections`, b),
+    updatePhotoCorrections: (id: string, b: PhotoDetectionsPatchRequest) =>
+      this.patch<PhotoDetectionsPatchResponse>(`/uploads/${id}/photo-corrections`, b),
     remove: (id: string) => this.del(`/uploads/${id}`),
     reanalyze: (id: string, frontEdge?: string, pageNumber?: number) =>
       this.post<GenerationJob>(`/uploads/${id}/reanalyze`, undefined, { front_edge: frontEdge, page_number: pageNumber }),

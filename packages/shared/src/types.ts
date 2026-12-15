@@ -175,9 +175,35 @@ export interface PhotoDetectionBoxPatch {
   occluded_inferred?: boolean;
 }
 
+export type ScaleReferenceKind = "facade_width" | "building_height" | "door_height" | "floor_height";
+export type ScaleReferenceSource = "user" | "assumed_standard_door";
+
+export interface ScaleReference {
+  kind: ScaleReferenceKind;
+  value_m: number;
+  source: ScaleReferenceSource;
+}
+
+export interface PhotoDimensionsPayload {
+  width_m: number | null;
+  height_m: number | null;
+  floors: number;
+  floor_height_m: number | null;
+  scale_source: "user" | "assumed_standard_door" | "uncalibrated";
+  scale_kind?: ScaleReferenceKind | null;
+  scale_value_m?: number | null;
+  provenance?: Provenance | null;
+  confidence: number;
+  error_hint_percent: number;
+  depth_m: null;
+  depth_note: string;
+  note?: string | null;
+}
+
 export interface PhotoDetectionsPatchRequest {
   boxes: PhotoDetectionBoxPatch[];
   facade_box?: PhotoFacadeBox | null;
+  scale_reference?: ScaleReference | null;
   resync_structure?: boolean;
 }
 
@@ -200,7 +226,9 @@ export interface Analysis {
     confidence_score?: number;
     quality_warnings?: string[];
     analysis_engine?: string;
+    dimensions?: PhotoDimensionsPayload | null;
   };
+  dimensions?: PhotoDimensionsPayload | null;
   warnings?: string[];
   overlay_key?: string | null;
   params?: Record<string, unknown>;

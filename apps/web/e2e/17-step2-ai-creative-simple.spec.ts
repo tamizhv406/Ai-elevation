@@ -32,6 +32,12 @@ test.describe("Step 2: Tap-to-Fix Photo Overlay, Bold Architectural Copilot, Ind
     const overlay = page.getByTestId("photo-detection-overlay");
     await expect(overlay).toBeVisible({ timeout: 20_000 });
     await expect(overlay.getByTestId("photo-engine-badge")).toContainText(/OpenCV v6|SegFormer-B0/i);
+    await expect(overlay.getByTestId("photo-confidence-badge")).toContainText(/Confidence: (High|Medium|Low) · about ±\d+%/);
+    await expect(overlay.getByText("Depth (front to back): not available from this photo")).toBeVisible();
+    await overlay.getByLabel("Scale reference type").selectOption("facade_width");
+    await overlay.getByLabel("Real size in metres").fill("10.5");
+    await overlay.getByRole("button", { name: "Recalculate" }).click();
+    await expect(overlay.getByTestId("photo-live-dimensions")).toContainText("10.5 m");
     await overlay.getByRole("button", { name: "+ Add Window" }).click();
     await overlay.getByRole("button", { name: "+ Add Door" }).click();
     await overlay.getByRole("button", { name: "Re-Sync 3D Structure" }).click();

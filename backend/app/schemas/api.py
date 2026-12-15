@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.schemas.geometry import ElevationDesign
 
@@ -286,14 +286,20 @@ class PhotoDetectionBoxIn(BaseModel):
     id: str | None = None
     x: float = Field(ge=0.0, le=1.0)
     y: float = Field(ge=0.0, le=1.0)
-    w: float = Field(gt=0.0, le=1.0)
-    h: float = Field(gt=0.0, le=1.0)
+    w: float = Field(ge=0.01, le=1.0)
+    h: float = Field(ge=0.01, le=1.0)
     type: Literal["door", "window", "balcony"] = "window"
     floor: int = Field(default=0, ge=0, le=59)
     provenance: Literal["IMAGE_DERIVED", "USER_ENTERED"] = "IMAGE_DERIVED"
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     modified: bool = False
     occluded_inferred: bool = False
+
+    @model_validator(mode="after")
+    def _validate_bounds(self):
+        if self.x + self.w > 1.0005 or self.y + self.h > 1.0005:
+            raise ValueError("Box extends past image edge (x + w and y + h must be <= 1.0)")
+        return self
 
 
 class PhotoFacadeBoxIn(BaseModel):
@@ -302,10 +308,23 @@ class PhotoFacadeBoxIn(BaseModel):
     x1_frac: float = Field(ge=0.0, le=1.0)
     y1_frac: float = Field(ge=0.0, le=1.0)
 
+    @model_validator(mode="after")
+    def _validate_span(self):
+        if self.x1_frac <= self.x0_frac or self.y1_frac <= self.y0_frac:
+            raise ValueError("Facade bounds require x1_frac > x0_frac and y1_frac > y0_frac")
+        return self
+
+
+class ScaleReferenceIn(BaseModel):
+    kind: Literal["facade_width", "building_height", "door_height", "floor_height"]
+    value_m: float = Field(gt=0.0, lt=100.0)
+    source: Literal["user", "assumed_standard_door"] = "user"
+
 
 class PhotoDetectionsPatchIn(BaseModel):
-    boxes: list[PhotoDetectionBoxIn] = Field(default_factory=list, max_length=120)
+    boxes: list[PhotoDetectionBoxIn] = Field(default_factory=list, max_length=200)
     facade_box: PhotoFacadeBoxIn | None = None
+    scale_reference: ScaleReferenceIn | None = None
     resync_structure: bool = True
 
 

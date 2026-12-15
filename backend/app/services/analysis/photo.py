@@ -13,7 +13,9 @@ from __future__ import annotations
 import base64
 import logging
 import math
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import cv2
 import httpx
@@ -22,7 +24,114 @@ import numpy as np
 from app.core.config import get_settings
 
 MAX_SIDE = 1400
+DEFAULT_DOOR_HEIGHT_M = 2.1
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ScaleReference:
+    """Reference real-world scale supplied by user or assumed from a standard 2.1 m door."""
+
+    kind: Literal["facade_width", "building_height", "door_height", "floor_height"]
+    value_m: float
+    source: Literal["user", "assumed_standard_door"] = "user"
+
+
+def compute_px_per_m(
+    reference: ScaleReference | None,
+    facade_box_px: tuple[int, int, int, int] | None,
+    door_box_px: tuple[int, int, int, int] | None,
+    floor_band_height_px: float | None,
+) -> float | None:
+    """Convert pixel measurements to pixels-per-metre from a ScaleReference.
+
+    Expects `facade_box_px=(x0, y0, x1, y1)` and `door_box_px=(x, y, w, h)`.
+    Returns None when value_m is invalid or the required reference pixel span is unavailable.
+    """
+    if reference is None or not (0.0 < float(reference.value_m) < 100.0):
+        return None
+    val = float(reference.value_m)
+    px_span = 0.0
+    if reference.kind == "facade_width" and facade_box_px is not None:
+        px_span = float(max(0, facade_box_px[2] - facade_box_px[0]))
+    elif reference.kind == "building_height" and facade_box_px is not None:
+        px_span = float(max(0, facade_box_px[3] - facade_box_px[1]))
+    elif reference.kind == "door_height" and door_box_px is not None:
+        px_span = float(max(0, door_box_px[3]))
+    elif reference.kind == "floor_height" and floor_band_height_px is not None:
+        px_span = float(max(0.0, floor_band_height_px))
+    if px_span <= 1.0:
+        return None
+    return px_span / val
+
+
+def compute_photo_dimensions(
+    *,
+    facade_box_px: tuple[int, int, int, int],
+    floor_count: int,
+    door_box_px: tuple[int, int, int, int] | None,
+    floor_band_height_px: float | None,
+    reference: ScaleReference | None,
+    base_confidence: float,
+    has_tilt_or_blur: bool,
+) -> tuple[ScaleReference | None, float | None, dict]:
+    """Compute honest facade dimensions, confidence, and error_hint_percent from a ScaleReference or door fallback.
+
+    Never computes building depth from a front/facade photograph (always returns `depth_m=None`).
+    """
+    fx0, fy0, fx1, fy1 = facade_box_px
+    facade_w_px = max(1, fx1 - fx0)
+    facade_h_px = max(1, fy1 - fy0)
+    floors = max(1, int(floor_count))
+    band_px = float(floor_band_height_px) if floor_band_height_px and floor_band_height_px > 1.0 else (facade_h_px / floors)
+
+    active_ref = reference
+    if active_ref is None and door_box_px is not None and door_box_px[3] > 2:
+        active_ref = ScaleReference(kind="door_height", value_m=DEFAULT_DOOR_HEIGHT_M, source="assumed_standard_door")
+
+    px_per_m = compute_px_per_m(active_ref, facade_box_px, door_box_px, band_px)
+    scale_source = active_ref.source if (active_ref is not None and px_per_m) else "uncalibrated"
+
+    # Compute error hint (%) and calibrated confidence
+    if scale_source == "user":
+        err_pct = 15 if has_tilt_or_blur else 5
+    else:
+        err_pct = 20 if has_tilt_or_blur else 10
+
+    conf = float(base_confidence)
+    if scale_source == "user":
+        conf = max(conf, 0.80)
+    if has_tilt_or_blur:
+        conf = max(0.05, conf - 0.20)
+    if scale_source == "assumed_standard_door":
+        conf = min(0.40, conf)
+    elif scale_source == "uncalibrated":
+        conf = min(0.35, conf)
+    conf = round(min(0.95, max(0.05, conf)), 2)
+
+    width_m = round(facade_w_px / px_per_m, 2) if px_per_m else None
+    height_m = round(facade_h_px / px_per_m, 2) if px_per_m else None
+    floor_height_m = round(band_px / px_per_m, 2) if px_per_m else None
+
+    note = "scale assumed from a standard 2.1 m door" if scale_source == "assumed_standard_door" else (
+        f"scaled from user {active_ref.kind.replace('_', ' ')} ({active_ref.value_m} m)" if scale_source == "user" and active_ref else None
+    )
+    dims = {
+        "width_m": width_m,
+        "height_m": height_m,
+        "floors": floors,
+        "floor_height_m": floor_height_m,
+        "scale_source": scale_source,
+        "scale_kind": active_ref.kind if active_ref and px_per_m else None,
+        "scale_value_m": round(float(active_ref.value_m), 3) if active_ref and px_per_m else None,
+        "provenance": "inferred" if scale_source == "assumed_standard_door" else ("measured" if scale_source == "user" else None),
+        "confidence": conf,
+        "error_hint_percent": err_pct,
+        "depth_m": None,
+        "depth_note": "needs side photo or floor plan",
+        "note": note,
+    }
+    return active_ref, px_per_m, dims
 
 
 def _load(path: Path) -> np.ndarray:
@@ -751,7 +860,8 @@ def analyze_photo(
     path: Path,
     *,
     facade: str,
-    known_facade_width: float | None,
+    known_facade_width: float | None = None,
+    scale_reference: ScaleReference | dict | None = None,
     overlay_out: Path | None = None,
     perspective_quad: list[list[float]] | None = None,
 ) -> dict:
@@ -878,7 +988,66 @@ def analyze_photo(
         "note": "Estimated from multi-floor opening & cornice bands in the photograph",
     }
 
-    px_per_m = facade_w / known_facade_width if known_facade_width else None
+    px_per_m = None
+    first_door_rect: tuple[int, int, int, int] | None = None
+    for fl, band in enumerate(bands):
+        for rect in sorted(band):
+            rx, ry, rbw, rbh = rect
+            touches_p = (ry + rbh) >= max(r[1] + r[3] for r in rects) - 0.18 * med_h
+            if fl == 0 and touches_p and (rbh / max(1, rbw)) >= 1.45:
+                first_door_rect = rect
+                break
+        if first_door_rect is not None:
+            break
+
+    if isinstance(scale_reference, dict):
+        coerced_ref: ScaleReference | None = ScaleReference(
+            kind=scale_reference["kind"],
+            value_m=float(scale_reference["value_m"]),
+            source=scale_reference.get("source", "user"),
+        )
+    elif isinstance(scale_reference, ScaleReference):
+        coerced_ref = scale_reference
+    elif known_facade_width and 0.0 < float(known_facade_width) < 100.0:
+        coerced_ref = ScaleReference(kind="facade_width", value_m=float(known_facade_width), source="user")
+    else:
+        coerced_ref = None
+
+    if len(bands) >= 2:
+        band_cys = [float(np.mean([r[1] + r[3] * 0.5 for r in b])) for b in bands]
+        spacings = [abs(band_cys[idx + 1] - band_cys[idx]) for idx in range(len(band_cys) - 1)]
+        floor_band_px: float | None = float(np.median(spacings)) if spacings else None
+    else:
+        floor_band_px = float(max(1, fy1 - fy0))
+
+    has_tilt_or_blur = bool(
+        perspective_corrected
+        or ("perspective" in facade)
+        or (sharpness < 45.0)
+        or any("angled" in qw.lower() or "sharpness" in qw.lower() or "perspective" in qw.lower() for qw in quality_warnings)
+    )
+    if has_tilt_or_blur:
+        retake_msg = "Tilt or blur detected — retake the photo straight-on from across the street for accurate proportions."
+        if retake_msg not in quality_warnings:
+            quality_warnings.append(retake_msg)
+        if retake_msg not in warnings:
+            warnings.append(retake_msg)
+
+    active_ref, px_per_m, dim_payload = compute_photo_dimensions(
+        facade_box_px=(fx0, fy0, fx1, fy1),
+        floor_count=floor_count,
+        door_box_px=first_door_rect,
+        floor_band_height_px=floor_band_px,
+        reference=coerced_ref,
+        base_confidence=0.45,
+        has_tilt_or_blur=has_tilt_or_blur,
+    )
+    has_user_scale = bool(active_ref is not None and active_ref.source == "user" and px_per_m is not None)
+    if active_ref is not None and active_ref.source == "assumed_standard_door" and px_per_m is not None:
+        assumed_msg = "Scale assumed from a standard 2.1 m door; enter a known width or height for exact measurements."
+        if assumed_msg not in warnings:
+            warnings.append(assumed_msg)
+
     openings: list[dict] = []
     overlay_boxes: list[dict] = []
     inferred_balconies: list[dict] = []
@@ -911,7 +1080,7 @@ def analyze_photo(
         if not is_occ and seg_match[0] >= 0.35:
             box_type = seg_match[1]
             is_door = box_type == "door"
-        wf_snapped, snapped_h_m = _snap_indian_opening_metrics(box_type, bw, bh, facade_w, px_per_m)
+        wf_snapped, snapped_h_m = _snap_indian_opening_metrics(box_type, bw, bh, facade_w, px_per_m if has_user_scale else None)
 
         if is_occ and occ_conf is not None:
             conf = occ_conf
@@ -960,7 +1129,7 @@ def analyze_photo(
             "confidence": conf,
             "verification_status": "detected",
             "evidence_source": f"photo_{facade}",
-            "height_known": bool(px_per_m),
+            "height_known": has_user_scale,
         }
         if is_occ:
             o["occluded_inferred"] = True
@@ -971,8 +1140,12 @@ def analyze_photo(
     findings["openings"] = openings
     findings["detected_openings"] = openings
     findings["overlay_boxes"] = overlay_boxes
+    findings["dimensions"] = dim_payload
     avg_op_conf = round(sum(o["confidence"] for o in openings) / max(1, len(openings)), 2) if openings else 0.4
-    overall_conf = round(min(0.88, 0.45 * facade_conf + 0.30 * floor_conf + 0.25 * avg_op_conf), 2)
+    raw_overall_conf = min(0.88, 0.45 * facade_conf + 0.30 * floor_conf + 0.25 * avg_op_conf)
+    if has_tilt_or_blur:
+        raw_overall_conf = max(0.05, raw_overall_conf - 0.20)
+    overall_conf = round(raw_overall_conf, 2)
     findings["confidence_score"] = overall_conf
     findings["confidence_summary"] = {
         "facade": facade_conf,
@@ -1045,6 +1218,7 @@ def analyze_photo(
     return {
         "method": engine_name,
         "summary": f"{len(openings)} opening candidates in {floor_count} row(s) on the {facade} view{extra_txt}.",
+        "dimensions": dim_payload,
         "findings": findings,
         "warnings": warnings,
     }

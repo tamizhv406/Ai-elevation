@@ -52,4 +52,21 @@ describe("mobile parity routes and viewer smoke checks", () => {
     assert.match(tabsLayout, /useRealtimeNotifications/);
     assert.match(notifications, /useRealtimeNotifications/);
   });
+
+  it("wires mobile PhotoBoxEditor with type chips, 5 cm step controls, and scale form", () => {
+    const photoEditor = readRel("src/components/photo-box-editor.tsx");
+    const structureScreen = readRel("src/app/project/structure.tsx");
+    const projectScreen = readRel("src/app/project/[id].tsx");
+
+    assert.match(photoEditor, /updatePhotoCorrections/);
+    assert.match(photoEditor, /Window/);
+    assert.match(photoEditor, /Door/);
+    assert.match(photoEditor, /Balcony/);
+    assert.match(photoEditor, /-5 cm/);
+    assert.match(photoEditor, /\+5 cm/);
+    assert.match(photoEditor, /Tell me one real size/);
+    assert.match(photoEditor, /Save & Re-Sync 3D/);
+    assert.match(structureScreen, /PhotoBoxEditor/);
+    assert.match(projectScreen, /Edit boxes & real size/);
+  });
 });

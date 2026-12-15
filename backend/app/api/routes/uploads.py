@@ -33,7 +33,11 @@ from app.services import structure as structure_svc
 from app.services.activity import log_activity
 from app.services.analysis.floorplan import calculate_scale_calibration, get_pdf_info, render_pdf_page_png, to_metres
 from app.services.analysis.model3d import ModelError, validate_model_bytes
-from app.services.analysis.photo import rerender_overlay_from_file
+from app.services.analysis.photo import (
+    ScaleReference,
+    compute_photo_dimensions,
+    rerender_overlay_from_file,
+)
 from app.services.jobs import analyze_input, enqueue
 from app.services.storage import get_storage
 
@@ -373,6 +377,7 @@ def update_floor_plan_footprint(input_id: str, body: FootprintPatchIn, user: Use
 
 
 @router.patch("/uploads/{input_id}/photo-detections", response_model=PhotoDetectionsPatchOut)
+@router.patch("/uploads/{input_id}/photo-corrections", response_model=PhotoDetectionsPatchOut)
 def update_photo_detections(
     input_id: str,
     body: PhotoDetectionsPatchIn,
@@ -490,21 +495,122 @@ def update_photo_detections(
         "confidence": 0.85 if any(ob["provenance"] == "USER_ENTERED" for ob in overlay_boxes) else 0.45,
         "note": "Updated from interactive Tap-to-Fix Photo Overlay",
     }
+
+    # Recalculate dimensions cleanly with optional ScaleReference or standard door fallback
+    img_sz = findings.get("image_size") or {}
+    iw = int(img_sz.get("width") or 800)
+    ih = int(img_sz.get("height") or 640)
+    facade_px = (
+        int(x0f * iw),
+        int(y0f * ih),
+        max(int(x0f * iw) + 2, int(x1f * iw)),
+        max(int(y0f * ih) + 2, int(y1f * ih)),
+    )
+    door_ob = next((ob for ob in overlay_boxes if ob["type"] == "door"), None)
+    door_px = (
+        (
+            int(door_ob["x"] * iw),
+            int(door_ob["y"] * ih),
+            max(2, int(door_ob["w"] * iw)),
+            max(2, int(door_ob["h"] * ih)),
+        )
+        if door_ob
+        else None
+    )
+    floor_band_px = float(facade_px[3] - facade_px[1]) / float(floors_est)
+    req_ref = (
+        ScaleReference(
+            kind=body.scale_reference.kind,
+            value_m=float(body.scale_reference.value_m),
+            source=body.scale_reference.source,
+        )
+        if body.scale_reference is not None
+        else (
+            ScaleReference(kind="facade_width", value_m=known_w, source="user")
+            if known_w and norm_facade not in ("left", "right")
+            else None
+        )
+    )
+    qwarns = [str(w).lower() for w in (findings.get("quality_warnings") or [])]
+    has_tilt_or_blur = bool(
+        findings.get("perspective_corrected")
+        or ("perspective" in inp.view)
+        or any("angled" in w or "sharpness" in w or "tilt" in w or "blur" in w for w in qwarns)
+    )
+    active_ref, px_per_m, dim_payload = compute_photo_dimensions(
+        facade_box_px=facade_px,
+        floor_count=floors_est,
+        door_box_px=door_px,
+        floor_band_height_px=floor_band_px,
+        reference=req_ref,
+        base_confidence=float(findings.get("confidence_score") or 0.55),
+        has_tilt_or_blur=has_tilt_or_blur,
+    )
+    findings["dimensions"] = dim_payload
+    analysis["dimensions"] = dim_payload
+
+    if active_ref is not None and active_ref.source == "user" and px_per_m:
+        cand = structure_svc.Candidate()
+        for existing_key in ("width", "depth", "height", "floor_height"):
+            ex = findings.get(existing_key)
+            if isinstance(ex, dict) and ex.get("value") is not None:
+                cand.offer(
+                    existing_key,
+                    ex["value"],
+                    ex.get("provenance", "inferred"),
+                    ex.get("confidence"),
+                    inp.id,
+                    ex.get("note"),
+                )
+        if active_ref.kind == "facade_width":
+            if norm_facade in ("left", "right"):
+                cand.offer("depth", round(active_ref.value_m, 3), "user_confirmed", 1.0, inp.id, "Side width entered in Tap-to-Fix")
+            else:
+                cand.offer("width", round(active_ref.value_m, 3), "user_confirmed", 1.0, inp.id, "Front width entered in Tap-to-Fix")
+        elif active_ref.kind == "building_height":
+            cand.offer("height", round(active_ref.value_m, 3), "user_confirmed", 1.0, inp.id, "Total height entered in Tap-to-Fix")
+            if dim_payload.get("width_m") and norm_facade not in ("left", "right"):
+                cand.offer("width", dim_payload["width_m"], "measured", 0.78, inp.id, "Derived from user height reference")
+        elif active_ref.kind == "floor_height":
+            cand.offer("floor_height", round(active_ref.value_m, 3), "user_confirmed", 1.0, inp.id, "Floor height entered in Tap-to-Fix")
+            if dim_payload.get("width_m") and norm_facade not in ("left", "right"):
+                cand.offer("width", dim_payload["width_m"], "measured", 0.78, inp.id, "Derived from user floor height")
+            if dim_payload.get("height_m"):
+                cand.offer("height", dim_payload["height_m"], "measured", 0.78, inp.id, "Derived from user floor height")
+        elif active_ref.kind == "door_height":
+            if dim_payload.get("width_m") and norm_facade not in ("left", "right"):
+                cand.offer("width", dim_payload["width_m"], "measured", 0.75, inp.id, "Derived from user door height reference")
+            if dim_payload.get("height_m"):
+                cand.offer("height", dim_payload["height_m"], "measured", 0.75, inp.id, "Derived from user door height reference")
+            if dim_payload.get("floor_height_m"):
+                cand.offer("floor_height", dim_payload["floor_height_m"], "measured", 0.72, inp.id, "Derived from user door height reference")
+
+        for k in ("width", "depth", "height", "floor_height"):
+            got = cand.get(k)
+            if got is not None:
+                val, prov_k, conf_k, _src_k, note_k = got
+                findings[k] = {"value": val, "provenance": prov_k, "confidence": conf_k, "note": note_k}
+
     analysis["findings"] = findings
     analysis["summary"] = f"{len(openings)} opening(s) & {len(balconies)} balcony bay(s) aligned on the {inp.view} photo overlay."
     inp.analysis = analysis
 
     if inp.photograph:
-        inp.photograph.detected_features = {**(inp.photograph.detected_features or {}), "overlay_boxes": overlay_boxes, "balconies": balconies}
+        inp.photograph.detected_features = {
+            **(inp.photograph.detected_features or {}),
+            "overlay_boxes": overlay_boxes,
+            "balconies": balconies,
+            "dimensions": dim_payload,
+        }
 
     if analysis.get("overlay_key"):
         try:
             storage = get_storage()
             rerender_overlay_from_file(
-                storage.local_path(inp.storage_key),
+                storage.path(inp.storage_key),
                 (x0f, y0f, x1f, y1f),
                 overlay_boxes,
-                storage.local_path(analysis["overlay_key"]),
+                storage.path(analysis["overlay_key"]),
             )
         except Exception:
             pass

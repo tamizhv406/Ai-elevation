@@ -217,6 +217,16 @@ export default function ProjectScreen() {
                 <Muted style={{ fontSize: 12 }}>PDF page {i.floor_plan.page_number} of {i.floor_plan.total_pages}</Muted>
               )}
               {i.analysis?.summary ? <Muted>{i.analysis.summary}</Muted> : i.error ? <Muted style={{ color: colors.danger }}>{i.error}</Muted> : null}
+              {i.kind === "photo" && i.status === "analyzed" && (
+                <View style={{ marginTop: 6, alignSelf: "flex-start" }}>
+                  <Button
+                    small
+                    variant="secondary"
+                    title="Edit boxes & real size"
+                    onPress={() => router.push({ pathname: "/project/structure", params: { id: p.id } })}
+                  />
+                </View>
+              )}
             </View>
           ))}
           {previewInput && (

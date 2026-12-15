@@ -10,6 +10,7 @@ import {
   AlertTriangle, Box, CheckCircle2, Download, Eye, History, Lock, Maximize2, Minimize2, Plus, RefreshCw, RotateCcw,
   Ruler, Save, Sparkles, Trash2, Wand2,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_LIGHTING, type ViewPreset, type ViewerHandle } from "@/components/three/building-viewer";
 import { LazyViewer } from "@/components/three/viewer-lazy";
@@ -153,6 +154,7 @@ function ScalarRow({
 
 export function StructureReview() {
   const { project, canEdit, reload: reloadProject } = useProject();
+  const router = useRouter();
   const toast = useToast();
   const materials = useMaterials();
   const summary = useAsync(() => api.structures.get(project.id), [project.id]);
@@ -1329,6 +1331,14 @@ export function StructureReview() {
                 input={photoPreview.input}
                 imageUrl={api.uploads.fileUrl(photoPreview.input.id)}
                 readOnly={!canEdit}
+                onUploadSidePhoto={() => {
+                  setPhotoPreview(null);
+                  router.push(`/projects/${project.id}/inputs`);
+                }}
+                onEnterDepth={() => {
+                  setPhotoPreview(null);
+                  jumpToSection("dims");
+                }}
                 onSynced={(res) => {
                   setPhotoPreview({ input: res.input, overlay: false });
                   if (res.structure_version) {

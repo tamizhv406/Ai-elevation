@@ -7,7 +7,7 @@ import { CopilotBar } from "./copilot-bar";
 import { ElevationFacadePreview2D } from "./facade-preview-2d";
 import { GenerateModal } from "./gallery";
 import { SimpleModePanel } from "./simple-mode-panel";
-import { PhotoDetectionOverlay } from "../project/photo-detection-overlay";
+import { PhotoDetectionOverlay, applyPhotoBoxDrag } from "../project/photo-detection-overlay";
 
 vi.mock("@/components/project/context", () => ({
   useProject: () => ({
@@ -272,5 +272,65 @@ describe("Live QA polish components", () => {
     expect(html).toContain('data-occluded-inferred="true"');
     expect(html).toContain("Occluded guess");
     expect(html).toContain("border-dashed");
+  });
+
+  it("updates normalized box fractions on drag, renders Tell me one real size panel, confidence tiers, and depth guard", () => {
+    const moved = applyPhotoBoxDrag(
+      { id: "pb_1", x: 0.2, y: 0.25, w: 0.14, h: 0.16, type: "window", floor: 1, provenance: "IMAGE_DERIVED" },
+      0.1,
+      -0.05,
+      { kind: "move" },
+    );
+    expect(moved.x).toBe(0.3);
+    expect(moved.y).toBe(0.2);
+    expect(moved.provenance).toBe("USER_ENTERED");
+
+    const htmlLow = renderToStaticMarkup(
+      createElement(PhotoDetectionOverlay, {
+        imageUrl: "/sample.png",
+        onUploadSidePhoto: () => {},
+        onEnterDepth: () => {},
+        input: {
+          id: "inp_3",
+          project_id: "proj_1",
+          kind: "photo",
+          view: "front",
+          original_filename: "door.png",
+          mime_type: "image/png",
+          file_format: "png",
+          size_bytes: 12000,
+          status: "analyzed",
+          error: null,
+          created_at: new Date().toISOString(),
+          analysis: {
+            method: "opencv_photo_v6",
+            summary: "Door assumed",
+            findings: {
+              confidence_score: 0.35,
+              dimensions: {
+                width_m: 8.8,
+                height_m: 6.4,
+                floors: 2,
+                floor_height_m: 3.2,
+                scale_source: "assumed_standard_door",
+                confidence: 0.35,
+                error_hint_percent: 10,
+                depth_m: null,
+                depth_note: "needs side photo or floor plan",
+              },
+              overlay_boxes: [
+                { id: "pb_1", x: 0.45, y: 0.55, w: 0.12, h: 0.28, type: "door", floor: 0, provenance: "IMAGE_DERIVED" },
+              ],
+            },
+          },
+        },
+      }),
+    );
+    expect(htmlLow).toContain("Confidence: Low · about ±10%");
+    expect(htmlLow).toContain("Assumed from a standard 2.1 m door. Enter a real size for exact numbers.");
+    expect(htmlLow).toContain("Tell me one real size");
+    expect(htmlLow).toContain("Depth (front to back): not available from this photo");
+    expect(htmlLow).toContain("Upload side photo");
+    expect(htmlLow).toContain("Enter depth");
   });
 });

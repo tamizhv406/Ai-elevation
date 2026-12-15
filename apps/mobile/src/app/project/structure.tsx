@@ -11,6 +11,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, Text, View } from "react-native";
 import { ModelViewer } from "@/components/model-viewer";
+import { PhotoBoxEditor } from "@/components/photo-box-editor";
 import { Badge, Button, Card, Chip, ErrorView, Field, H, Loading, Muted, Notice, ProvenanceBadge, s } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useFocusData } from "@/lib/hooks";
@@ -331,6 +332,23 @@ export default function StructureReviewScreen() {
                 </View>
               </View>
             </Card>
+
+            {inputs
+              .filter((inp) => inp.kind === "photo" && inp.status === "analyzed")
+              .slice(0, 2)
+              .map((photoInp) => (
+                <PhotoBoxEditor
+                  key={photoInp.id}
+                  input={photoInp}
+                  onUploadSidePhoto={() => router.push({ pathname: "/project/upload", params: { id: project.id } })}
+                  onSaved={(res) => {
+                    if (res.structure_version) {
+                      syncDraftInputs(res.structure_version.geometry, res.structure_version.id);
+                    }
+                    void data.reload();
+                  }}
+                />
+              ))}
 
             <Card>
               <Field

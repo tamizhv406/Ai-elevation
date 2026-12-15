@@ -409,6 +409,15 @@ export function InputsStudio() {
                               key={`${i.id}-${i.analysis?.overlay_key ?? ""}-${(i.analysis?.findings?.overlay_boxes ?? []).length}`}
                               input={i}
                               imageUrl={api.uploads.fileUrl(i.id)}
+                              onUploadSidePhoto={() => {
+                                setViews((cur) => ({ ...cur, photo: "left" }));
+                                window.scrollTo({ top: 0, behavior: "smooth" });
+                                toast.info("Upload a left or right side photograph using the Photographs card above");
+                              }}
+                              onEnterDepth={() => {
+                                setDimModalOpen(true);
+                                setTimeout(() => document.getElementById("in_d")?.focus(), 80);
+                              }}
                               onSynced={() => {
                                 void inputs.reload();
                                 void structure.reload();
@@ -508,6 +517,16 @@ export function InputsStudio() {
             <PhotoDetectionOverlay
               input={preview.input}
               imageUrl={api.uploads.fileUrl(preview.input.id)}
+              onUploadSidePhoto={() => {
+                setPreview(null);
+                setViews((cur) => ({ ...cur, photo: "left" }));
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              onEnterDepth={() => {
+                setPreview(null);
+                setDimModalOpen(true);
+                setTimeout(() => document.getElementById("in_d")?.focus(), 80);
+              }}
               onSynced={() => {
                 void inputs.reload();
                 void structure.reload();
