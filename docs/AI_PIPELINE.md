@@ -113,5 +113,9 @@ The core generator is **deterministic and rule-based**, not a generative neural 
 ## 8. Key limitations & test assets
 
 * **Rule-based generation:** Designs stay faithful to confirmed structure and `verify_design`, but cannot invent arbitrary unmodeled architectural forms from a photo.
-* **No real-world accuracy benchmark:** Synthetic fixtures in `backend/tests/fixtures.py` and blueprint integration tests cover plans, photos, GLB, OBJ, and STL, but real-world drawing accuracy has not been benchmarked on a labelled dataset.
+* **No real-world accuracy benchmark yet:** Synthetic fixtures in `backend/tests/fixtures.py`, `backend/tests/test_benchmark.py`, and blueprint integration tests verify pipeline contracts, while `backend/benchmark/run_benchmark.py` supports `--mode counts` and `--mode metric`.
 * **Blender / CAD:** Not used in the pipeline; native CAD conversion requires a future worker adapter (e.g. IfcOpenShell / Blender).
+
+## Benchmark Results (Not Measured Yet)
+
+Real-world photo accuracy numbers have **not** been measured yet. Populate `backend/benchmark/ground_truth.csv` using `backend/benchmark/import_public_dataset.py` (for public detection counts) and personally measured house photos, then run `python benchmark/run_benchmark.py --mode counts` and `--mode metric` before publishing real accuracy metrics here.

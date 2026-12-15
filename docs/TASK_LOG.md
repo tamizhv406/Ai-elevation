@@ -18,3 +18,6 @@
 - Added an optional Gemini/Anthropic Tamil, Tanglish, and English strict-JSON `DesignIntent` parser (`llm_intent.py`) with server allow-list validation, 50/day per-user quota tracking, and automatic deterministic rules fallback.
 - Integrated `POST /elevations/{id}/copilot/parse` and `confirmed_intent` into `run_design_copilot` so 3D geometry and opening-clearance placement stay 100% deterministic.
 - Built the "I understood:" editable chips card, clarifying-question quick answers, and `AI Intent` / `Studio AI · Instant` source badges in both Web (`copilot-bar.tsx`) and Mobile (`elevation/[id].tsx`).
+- Split `backend/benchmark/run_benchmark.py` into `--mode metric` (skipping unmeasured rows with explicit counts) and `--mode counts` (window/door P/R and floor exact-match only, never printing width/height error) with separate `Public Dataset` vs `Own Measured Houses` tables.
+- Added `backend/benchmark/import_public_dataset.py` to import locally downloaded CMP Facade XML/PNG annotations with `notes="public_dataset"` and empty unlabelled columns (`true_width_m`, `true_height_m`, `floors`).
+- Documented CMP license/format caveats and honest evaluation rules in `backend/benchmark/README.md`, added the unmeasured benchmark placeholder in `docs/AI_PIPELINE.md`, and expanded `backend/tests/test_benchmark.py`.
