@@ -32,6 +32,8 @@ backend/dev.db*
 backend/storage/
 storage/
 *.log
+backend/tests/data/*.pdf
+!backend/tests/data/README.md
 
 # secrets
 .env

@@ -2,10 +2,18 @@
 from __future__ import annotations
 
 import json
+import os
 import struct
+from pathlib import Path
 
 import cv2
 import numpy as np
+
+
+def resolve_sample_blueprint(filename: str = "suresh-2-BHK-Smart-Home-blueprint.pdf") -> Path:
+    """Resolve optional sample blueprint PDF from SAMPLE_BLUEPRINT_DIR or backend/tests/data/."""
+    base = Path(os.environ.get("SAMPLE_BLUEPRINT_DIR") or (Path(__file__).resolve().parent / "data"))
+    return base / filename
 
 
 def floor_plan_png(width_px=800, depth_px=1000, door=(0.4, 0.55), windows=((0.1, 0.22), (0.72, 0.86))) -> bytes:

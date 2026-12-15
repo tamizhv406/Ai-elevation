@@ -99,7 +99,7 @@ This runs PostgreSQL, the API (migrations are applied on start), a separate back
 ## Tests and checks
 
 ```bash
-cd backend && .venv/Scripts/python -m pytest -q -k "not suresh_blueprint" && .venv/Scripts/ruff check app tests alembic
+cd backend && .venv/Scripts/python -m pytest -q && .venv/Scripts/ruff check app tests alembic start_render.py
 node apps/web/node_modules/typescript/bin/tsc --noEmit -p packages/shared/tsconfig.json
 cd apps/web && npm run typecheck && npm run lint && npm test && npm run build
 cd apps/web && npm run test:e2e   # Playwright in installed Chrome; starts backend (:8100, fresh SQLite) and web (:3100)
@@ -108,7 +108,7 @@ cd apps/mobile && npx tsc --noEmit && npx expo lint && npm test
 
 | Suite | Verified result (2026-12-14) & coverage |
 | --- | --- |
-| Backend (`pytest` + `ruff`) | **164 passed, 3 deselected** (`-k "not suresh_blueprint"`; 3 `test_suresh_blueprint_*` tests fail inside the sandbox solely on external `C:\Users\tamiz\Downloads\suresh-2-BHK-Smart-Home-blueprint.pdf` file access); `ruff check app tests alembic` passes with 0 errors. Covers auth, RBAC, isolation, R2.1–R2.6, Phase 3.1–4.1, Copilot, Style DNA, Advisor, Photoreal depth/normal conditioning, JSON logging/`X-Request-ID`, Sentry/OTel guards, purge jobs, and SSE/WS realtime streams |
+| Backend (`pytest` + `ruff`) | **170 passed, 3 skipped** (`3 skipped when sample PDF absent` in `backend/tests/data/` or `SAMPLE_BLUEPRINT_DIR`); `ruff check app tests alembic start_render.py` passes with 0 errors. Covers auth, RBAC, isolation, R2.1–R2.6, Phase 3.1–4.1, Copilot, Style DNA, Advisor, Photoreal depth/normal conditioning, RTFP/OccFacade/SegFormer photo upgrades, `RETR_CCOMP` floorplan rings, JSON logging/`X-Request-ID`, Sentry/OTel guards, purge jobs, and SSE/WS realtime streams |
 | Shared + web (`tsc`, `eslint`, `vitest`, `next build`) | `packages/shared` `tsc` exit 0; `apps/web` `typecheck` exit 0, `lint` exit 0 (0 errors, 0 warnings), `vitest` **23 test files / 101 tests passed**, `next build` **30/30 routes** compiled cleanly |
 | Web E2E (Playwright, `apps/web/e2e/`) | **46 passed, 0 failed** (42 desktop across `01`–`04`, `06`–`16` + 4 mobile Pixel 7 in `05-responsive.spec.ts`), exercising every designer/customer/admin workflow, CAD workbench, 3D workspace, Canva drag-and-drop/resize/delete, GLB export, AI Copilot, Photoreal Studio, Style DNA & Advisor, and mobile responsive checks with zero console/page/5xx errors |
 | Mobile (`tsc`, `expo lint`, `node --test`) | `tsc --noEmit` exit 0; `expo lint` exit 0; `npm test` **11 passed, 0 failed across 3 suites** (`realtime`, `model-loader`, `screens-smoke`) |

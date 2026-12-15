@@ -1,7 +1,6 @@
 """Unit, API, and real-blueprint validation tests for Milestone R2.2: Canonical HomeScene JSON."""
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +11,9 @@ from app.services.analysis.floorplan import analyze_floor_plan
 from app.services.home_scene import build_home_scene
 from app.services.structure import build_geometry
 from tests.conftest import register_designer, run_jobs
-from tests.fixtures import floor_plan_png
+from tests.fixtures import floor_plan_png, resolve_sample_blueprint
+
+BLUEPRINT_PATH = resolve_sample_blueprint()
 
 
 def _base_geom(**over):
@@ -111,10 +112,11 @@ def test_home_scene_zero_openings_not_fabricated():
     assert hs["groups"]["opening_ids"] == []
 
 
+@pytest.mark.skipif(not BLUEPRINT_PATH.exists(), reason="sample blueprint not available")
 def test_suresh_blueprint_home_scene_integration():
-    pdf_path = Path(r"C:\Users\tamiz\Downloads\suresh-2-BHK-Smart-Home-blueprint.pdf")
+    pdf_path = BLUEPRINT_PATH
     if not pdf_path.exists():
-        pytest.skip("Original Suresh blueprint PDF not present in Downloads")
+        pytest.skip("sample blueprint not available")
     analysis = analyze_floor_plan(pdf_path, known_front_width=6.096)
     f = analysis["findings"]
     mock_input = SimpleNamespace(

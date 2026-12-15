@@ -1,7 +1,6 @@
 """Validation & Suresh blueprint tests for Milestone R2.3: Parametric Building Geometry Engine."""
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +10,9 @@ from app.services.analysis.floorplan import analyze_floor_plan
 from app.services.home_scene import build_home_scene
 from app.services.structure import build_geometry, evaluate_validation
 from tests.conftest import register_designer, run_jobs
-from tests.fixtures import floor_plan_png
+from tests.fixtures import floor_plan_png, resolve_sample_blueprint
+
+BLUEPRINT_PATH = resolve_sample_blueprint()
 
 
 def test_evaluate_validation_detects_overlapping_openings_and_computes_wwr():
@@ -38,10 +39,11 @@ def test_evaluate_validation_detects_overlapping_openings_and_computes_wwr():
     assert 0.0 < rep["checks"]["window_to_wall_ratio"] < 0.25
 
 
+@pytest.mark.skipif(not BLUEPRINT_PATH.exists(), reason="sample blueprint not available")
 def test_suresh_blueprint_r23_parametric_validation():
-    pdf_path = Path(r"C:\Users\tamiz\Downloads\suresh-2-BHK-Smart-Home-blueprint.pdf")
+    pdf_path = BLUEPRINT_PATH
     if not pdf_path.exists():
-        pytest.skip("Original Suresh blueprint PDF not present in Downloads")
+        pytest.skip("sample blueprint not available")
     analysis = analyze_floor_plan(pdf_path, known_front_width=6.096)
     f = analysis["findings"]
     inp = SimpleNamespace(

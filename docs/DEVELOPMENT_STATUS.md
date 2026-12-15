@@ -42,7 +42,7 @@ The web UI **is** exercised in a real browser by an automated Playwright suite (
 | Check | Result |
 | --- | --- |
 | Backend `ruff check app tests alembic` | ✅ **All checks passed** (0 errors) |
-| Backend `pytest -q -k "not suresh_blueprint"` | ✅ **164 passed, 3 deselected** (99.43s). Note: the 3 `test_suresh_blueprint_*` tests fail inside the terminal sandbox solely with `PdfiumError: File access error` when opening external `C:\Users\tamiz\Downloads\suresh-2-BHK-Smart-Home-blueprint.pdf` |
+| Backend `pytest -q` | ✅ **170 passed, 3 skipped** (3 skipped when sample PDF absent in `backend/tests/data/` or `SAMPLE_BLUEPRINT_DIR`) |
 | Shared `tsc --noEmit -p packages/shared/tsconfig.json` | ✅ **exit 0** (builds cleanly without `packages/shared/node_modules`) |
 | Web `npm run typecheck` | ✅ **exit 0** |
 | Web `npm run lint` | ✅ **exit 0** (0 errors, 0 warnings) |
@@ -109,7 +109,7 @@ The web UI **is** exercised in a real browser by an automated Playwright suite (
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Backend: auth, authorisation, relationships, validation, file access, observability, realtime | ✅ | **164 pytest tests** (`-k "not suresh_blueprint"`, 3 deselected — `test_suresh_blueprint_*` pass outside sandbox when `C:\Users\tamiz\Downloads\suresh-2-BHK-Smart-Home-blueprint.pdf` is accessible) covering auth, RBAC, isolation, R2.1–R2.6, Phase 3.1–4.1, Copilot, Style DNA, Advisor, Photoreal depth/normal conditioning, structured JSON logging/`X-Request-ID`, Sentry/OTel guards, purge jobs, and SSE/WS realtime streams |
+| Backend: auth, authorisation, relationships, validation, file access, observability, realtime | ✅ | **170 passed, 3 skipped** (3 skipped when sample PDF absent in `backend/tests/data/` or `SAMPLE_BLUEPRINT_DIR`) covering auth, RBAC, isolation, R2.1–R2.6, Phase 3.1–4.1, Copilot, Style DNA, Advisor, Photoreal depth/normal conditioning, RTFP/OccFacade/SegFormer photo upgrades, `RETR_CCOMP` floorplan rings, structured JSON logging/`X-Request-ID`, Sentry/OTel guards, purge jobs, and SSE/WS realtime streams |
 | 3D: geometry preservation, scene builder & exports | ✅ | Shared `packages/shared/test/` (12 files) + `apps/web/src/components/three/` (`cad-exporter.test.ts`, `glb-exporter.test.ts`, `model-loader.test.ts`, `scene-builder.test.ts`, `symbol-thumbnail.test.ts`) + backend `test_engine.py` & `test_p2_3d_contracts.py` |
 | Web UI components & API client | ✅ | Vitest **23 test files / 101 tests passed** (includes `app-shell.test.tsx`, `floorplan-workbench.test.tsx`, `copilot-bar.test.tsx`, `photoreal-studio.test.tsx`, `qa-polish.test.tsx`) |
 | Mobile unit & route smoke tests | ✅ | `node --test` **11 tests passed across 3 suites** (`realtime.test.mjs`, `model-loader.test.mjs`, `screens-smoke.test.mjs`) |

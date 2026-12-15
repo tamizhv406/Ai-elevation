@@ -19,7 +19,9 @@ from app.services.analysis.segmentation import (
     unletterbox_mask,
     zhang_suen_thin,
 )
-from tests.fixtures import floor_plan_png
+from tests.fixtures import floor_plan_png, resolve_sample_blueprint
+
+BLUEPRINT_PATH = resolve_sample_blueprint()
 
 
 def test_letterbox_unletterbox_roundtrip():
@@ -118,10 +120,11 @@ def test_analyze_floor_plan_deskews_13deg_and_emits_wall_iou(tmp_path):
     assert abs(f["aspect_ratio_depth_over_width"] - (900 / 700)) < 0.08
 
 
+@pytest.mark.skipif(not BLUEPRINT_PATH.exists(), reason="sample blueprint not available")
 def test_suresh_blueprint_segmentation_and_iou():
-    pdf_path = Path(r"C:\Users\tamiz\Downloads\suresh-2-BHK-Smart-Home-blueprint.pdf")
+    pdf_path = BLUEPRINT_PATH
     if not pdf_path.exists():
-        pytest.skip("Original Suresh blueprint PDF not present in Downloads")
+        pytest.skip("sample blueprint not available")
     res = analyze_floor_plan(pdf_path, known_front_width=6.096)
     f = res["findings"]
     assert f["segmentation_source"] == "opencv_fallback"
