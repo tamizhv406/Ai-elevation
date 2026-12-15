@@ -1,18 +1,18 @@
 "use client";
 
 import {
-  ELEMENT_LABEL, ZONE_LABEL, ZONES, applyCopilotKeep, buildDraftElementFromSpec, centerElementOnWall, checkDesign,
-  checkElementClearance, clampElementToClearance, clearFacadeUnlockedElements, commitDesignBaseline, computeDropPlacement,
-  createDesignHistory, deleteUnlockedElement, duplicateElementIntoClearStrip, facadeLength, findSymbolSpec, floorBase,
+  ELEMENT_LABEL, INTERIOR_FALLBACK_MATERIALS, INTERIOR_SYMBOL_BY_ID, ZONE_LABEL, ZONES, applyCopilotKeep, buildDraftElementFromSpec, centerElementOnWall, checkDesign,
+  checkElementClearance, checkFurnitureDoorwayClearance, clampElementToClearance, clampFurnitureInsideBuilding, clearFacadeUnlockedElements, commitDesignBaseline, computeDropPlacement,
+  createDesignHistory, deleteUnlockedElement, duplicateElementIntoClearStrip, facadeLength, findRoomAtPoint, findSymbolSpec, floorBase,
   formatDateTime, pushDesignHistory, pushRecentCopilotPrompt, redoDesignHistory, slugStyle, structureToHomeScene,
   styleTransferToPreviewProposal, undoDesignHistory, wallHeight,
   type ClimateZone, type Comment, type CopilotBudgetTier, type CopilotCreativityLevel, type CopilotFacadeScope, type CopilotIntentSource, type CopilotLightingMood,
   type DesignElement, type DesignHistoryState, type DesignIntent, type DropPlacementResult, type ElementType, type ElevationDesign,
-  type ElevationDetail, type ExtendedPreviewProposal, type Facade, type FacingDirection, type Material, type ParapetConfig,
-  type ParapetStyle, type RoofOverride, type RoofType, type StyleTransferResponse, type SymbolSpec, type Zone,
+  type ElevationDetail, type ExtendedPreviewProposal, type Facade, type FacingDirection, type InteriorDesign, type InteriorElement, type InteriorSymbolSpec,
+  type Material, type ParapetConfig, type ParapetStyle, type RoofOverride, type RoofType, type StudioViewMode, type StyleTransferResponse, type SymbolSpec, type Zone,
 } from "@aes/shared";
 import {
-  AlignCenter, Box, Camera, Check, CheckCircle2, ChevronDown, Compass, Copy, Download, Eye, EyeOff, Grid3x3, Heart,
+  AlignCenter, Armchair, Box, Camera, Check, CheckCircle2, ChevronDown, Compass, Copy, Download, Eye, EyeOff, Grid3x3, Heart,
   History, Home, ImageDown, Layers, Loader2, Lock, Maximize2, MessageSquare, Minimize2, Moon, Palette, Plus, Redo2, RefreshCw,
   RotateCcw, RotateCw, Save, ShieldCheck, Sparkles, Sun, Trash2, Undo2, Unlock, Wand2, X,
 } from "lucide-react";
@@ -22,7 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMaterials, useProject } from "@/components/project/context";
 import {
-  DEFAULT_LIGHTING, LIGHTING_MOODS, type DragPreviewState, type LightingMood, type LightingState, type ViewerHandle, type ViewPreset,
+  DEFAULT_LIGHTING, LIGHTING_MOODS, type DragPreviewState, type InteriorDragPreviewState, type LightingMood, type LightingState, type ViewerHandle, type ViewPreset,
 } from "@/components/three/building-viewer";
 import {
   exportElevationToDxf,
@@ -32,7 +32,7 @@ import {
   type CadView,
 } from "@/components/three/cad-exporter";
 import { exportElevationToGlb, type GlbExportMode } from "@/components/three/glb-exporter";
-import { getCachedSymbolThumbnail, render2DSymbolFallback } from "@/components/three/symbol-thumbnail";
+import { getCachedInteriorSymbolThumbnail, getCachedSymbolThumbnail, render2DSymbolFallback } from "@/components/three/symbol-thumbnail";
 import { LazyViewer } from "@/components/three/viewer-lazy";
 import {
   Badge, Button, Checkbox, ConfirmDialog, ElevationStatusBadge, ErrorState, Field, IconButton, Input, Modal, Notice, PageSkeleton, Select, useToast,
@@ -46,6 +46,7 @@ import { CustomizeZonePanel } from "./customize-zone-panel";
 import { DecisionDialog, type DecisionKind } from "./decision";
 import { FacadeAdvisorPanel } from "./facade-advisor";
 import { renderFacade2DSnapshotDataUrl } from "./facade-preview-2d";
+import { InteriorStudioPanel, type InteriorFurnishPreset } from "./interior-studio-panel";
 import { MixDesignModal } from "./mix-design-modal";
 import { PhotorealStudioModal } from "./photoreal-studio";
 import { SimpleModePanel, type SimpleMakeoverPreset } from "./simple-mode-panel";
@@ -592,6 +593,27 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
   const [photorealDepthMap, setPhotorealDepthMap] = useState<string | null>(null);
   const [photorealNormalMap, setPhotorealNormalMap] = useState<string | null>(null);
   const [photorealCapturing, setPhotorealCapturing] = useState(false);
+  const [viewMode, setViewMode] = useState<StudioViewMode>("outside");
+  const [interiorFloorFilter, setInteriorFloorFilter] = useState<number | "all">("all");
+  const [interiorHistory, setInteriorHistory] = useState<{
+    past: InteriorDesign[];
+    present: InteriorDesign | null;
+    future: InteriorDesign[];
+    dirty: boolean;
+  }>({ past: [], present: null, future: [], dirty: false });
+  const [interiorLoading, setInteriorLoading] = useState(false);
+  const [interiorSaving, setInteriorSaving] = useState(false);
+  const [interiorFurnishing, setInteriorFurnishing] = useState<string | null>(null);
+  const [selectedInteriorElId, setSelectedInteriorElId] = useState<string | null>(null);
+  const [selectedInteriorRoomId, setSelectedInteriorRoomId] = useState<string | null>(null);
+  const [draggingInteriorSpec, setDraggingInteriorSpec] = useState<InteriorSymbolSpec | null>(null);
+  const [interiorDragPreview, setInteriorDragPreview] = useState<InteriorDragPreviewState | null>(null);
+  const [interiorDragHud, setInteriorDragHud] = useState<{ tone: "neutral" | "clear" | "blocked"; text: string }>({
+    tone: "neutral",
+    text: "Drag onto room floor",
+  });
+  const interiorGhostRef = useRef<HTMLDivElement>(null);
+  const interiorDragCleanupRef = useRef<(() => void) | null>(null);
   const [pendingDiscard, setPendingDiscard] = useState<{
     title: string;
     message: string;
@@ -644,6 +666,391 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
   const readOnly = !canEdit || !!viewingVersion;
   const openRequests = comments.filter((c) => c.kind === "modification_request" && c.status === "open");
   const selectedEl = h.design.elements.find((x) => x.id === selected);
+  const interiorDesign = interiorHistory.present;
+  const selectedInteriorEl = interiorDesign?.elements.find((x) => x.id === selectedInteriorElId) ?? null;
+
+  useEffect(() => {
+    let active = true;
+    void api.interiors
+      .get(project.id, detail.structure.id)
+      .then((res) => {
+        if (!active) return;
+        setInteriorHistory({ past: [], present: res, future: [], dirty: false });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [project.id, detail.structure.id]);
+
+  const mutateInterior = useCallback((fn: (draft: InteriorDesign) => InteriorDesign) => {
+    setInteriorHistory((cur) => {
+      if (!cur.present) return cur;
+      const next = fn(structuredClone(cur.present));
+      return {
+        past: [...cur.past.slice(-39), cur.present],
+        present: next,
+        future: [],
+        dirty: true,
+      };
+    });
+  }, []);
+
+  const undoInterior = useCallback(() => {
+    setInteriorHistory((cur) => {
+      if (cur.past.length === 0 || !cur.present) return cur;
+      const prev = cur.past[cur.past.length - 1];
+      return {
+        past: cur.past.slice(0, -1),
+        present: prev,
+        future: [cur.present, ...cur.future],
+        dirty: cur.past.length > 1,
+      };
+    });
+  }, []);
+
+  const redoInterior = useCallback(() => {
+    setInteriorHistory((cur) => {
+      if (cur.future.length === 0 || !cur.present) return cur;
+      const [next, ...rest] = cur.future;
+      return {
+        past: [...cur.past, cur.present],
+        present: next,
+        future: rest,
+        dirty: true,
+      };
+    });
+  }, []);
+
+  const switchViewMode = useCallback(
+    (nextMode: StudioViewMode) => {
+      setViewMode(nextMode);
+      setContextMenu(null);
+      if (nextMode === "inside") {
+        setSelected(null);
+        if (!interiorHistory.present && !interiorLoading) {
+          setInteriorLoading(true);
+          void api.interiors
+            .get(project.id, detail.structure.id)
+            .then((res) => {
+              setInteriorHistory({ past: [], present: res, future: [], dirty: false });
+            })
+            .catch((err) => toast.error(errorMessage(err)))
+            .finally(() => setInteriorLoading(false));
+        }
+      } else {
+        setSelectedInteriorElId(null);
+        setInteriorDragPreview(null);
+      }
+    },
+    [interiorHistory.present, interiorLoading, project.id, detail.structure.id, toast],
+  );
+
+  const saveInterior = useCallback(async () => {
+    if (!interiorDesign || readOnly || interiorSaving) return;
+    setInteriorSaving(true);
+    try {
+      const saved = await api.interiors.save(project.id, {
+        structure_version_id: detail.structure.id,
+        rooms: interiorDesign.rooms,
+        elements: interiorDesign.elements,
+      });
+      setInteriorHistory({ past: [], present: saved, future: [], dirty: false });
+      toast.success("Saved interior design");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setInteriorSaving(false);
+    }
+  }, [interiorDesign, readOnly, interiorSaving, project.id, detail.structure.id, toast]);
+
+  const runAiFurnish = useCallback(
+    async (preset: InteriorFurnishPreset) => {
+      if (readOnly || interiorFurnishing) return;
+      setInteriorFurnishing(preset);
+      try {
+        const res = await api.interiors.aiFurnish(project.id, preset, detail.structure.id);
+        setInteriorHistory((cur) => ({
+          past: cur.present ? [...cur.past.slice(-39), cur.present] : cur.past,
+          present: res.interior,
+          future: [],
+          dirty: false,
+        }));
+        setSelectedInteriorElId(null);
+        toast.success(res.summary || `Applied ${preset} interior layout`);
+      } catch (err) {
+        toast.error(errorMessage(err));
+      } finally {
+        setInteriorFurnishing(null);
+      }
+    },
+    [readOnly, interiorFurnishing, project.id, detail.structure.id, toast],
+  );
+
+  const deleteInteriorElement = useCallback(
+    (id: string) => {
+      if (readOnly || !interiorDesign) return;
+      const target = interiorDesign.elements.find((x) => x.id === id);
+      if (target?.locked) {
+        toast.error("Unlock this furniture item before deleting");
+        return;
+      }
+      mutateInterior((d) => {
+        d.elements = d.elements.filter((x) => x.id !== id);
+        return d;
+      });
+      if (selectedInteriorElId === id) setSelectedInteriorElId(null);
+    },
+    [readOnly, interiorDesign, mutateInterior, selectedInteriorElId, toast],
+  );
+
+  const duplicateInteriorElement = useCallback(
+    (id: string) => {
+      if (readOnly || !interiorDesign) return;
+      const src = interiorDesign.elements.find((x) => x.id === id);
+      if (!src) return;
+      const nextId = `int_${Math.random().toString(36).slice(2, 10)}`;
+      const clamped = clampFurnitureInsideBuilding(
+        { ...structuredClone(src), id: nextId, x_m: src.x_m + 0.6, z_m: src.z_m + 0.4, locked: false },
+        g,
+      );
+      const clearance = checkFurnitureDoorwayClearance(clamped, g);
+      if (!clearance.ok) {
+        toast.error(clearance.reason ?? "Too close to doorway for duplicate");
+        return;
+      }
+      const room = findRoomAtPoint(interiorDesign.rooms, src.floor, clamped.x_m, clamped.z_m);
+      mutateInterior((d) => {
+        d.elements.push({ ...clamped, room_id: room?.id ?? src.room_id });
+        return d;
+      });
+      setSelectedInteriorElId(nextId);
+    },
+    [readOnly, interiorDesign, g, mutateInterior, toast],
+  );
+
+  const clickAddInteriorSymbol = useCallback(
+    (spec: InteriorSymbolSpec) => {
+      if (readOnly || !interiorDesign) return;
+      const targetFloor =
+        interiorFloorFilter === "all" ? (g.floors[0]?.index ?? 0) : interiorFloorFilter;
+      const floorRooms = interiorDesign.rooms.filter((r) => r.floor === targetFloor);
+      const activeRoom =
+        floorRooms.find((r) => r.id === selectedInteriorRoomId) ??
+        floorRooms[0] ??
+        interiorDesign.rooms[0];
+      const baseX = activeRoom ? activeRoom.x + activeRoom.width / 2 : 0;
+      const baseZ = activeRoom ? activeRoom.z + activeRoom.depth / 2 : 0;
+      const existingCount = interiorDesign.elements.filter(
+        (el) => el.floor === (activeRoom?.floor ?? targetFloor),
+      ).length;
+      const candidates: [number, number][] = [
+        [baseX + ((existingCount % 3) - 1) * 0.55, baseZ + (Math.floor(existingCount / 3) % 2) * 0.5],
+        [baseX, baseZ],
+        [baseX - 0.8, baseZ - 0.6],
+        [baseX + 0.8, baseZ + 0.6],
+      ];
+      const nextId = `int_${Math.random().toString(36).slice(2, 10)}`;
+      const useFloor = activeRoom?.floor ?? targetFloor;
+      let chosen: InteriorElement | null = null;
+      let lastReason = "Doorway clearance blocked";
+      for (const [cx, cz] of candidates) {
+        const clamped = clampFurnitureInsideBuilding(
+          {
+            id: nextId,
+            symbol_id: spec.id,
+            room_id: activeRoom?.id ?? null,
+            floor: useFloor,
+            x_m: cx,
+            z_m: cz,
+            width: spec.width,
+            depth: spec.depth,
+            height: spec.height,
+            rotation_deg: 0,
+            material: spec.default_material,
+            locked: false,
+            visible: true,
+          },
+          g,
+        );
+        const clear = checkFurnitureDoorwayClearance(clamped, g);
+        if (clear.ok) {
+          chosen = clamped;
+          break;
+        }
+        if (clear.reason) lastReason = clear.reason;
+      }
+      if (!chosen) {
+        toast.error(lastReason);
+        return;
+      }
+      const room = findRoomAtPoint(interiorDesign.rooms, useFloor, chosen.x_m, chosen.z_m);
+      mutateInterior((d) => {
+        d.elements.push({ ...chosen, room_id: room?.id ?? activeRoom?.id ?? null });
+        return d;
+      });
+      setSelectedInteriorElId(nextId);
+      if (room) setSelectedInteriorRoomId(room.id);
+      toast.success(`Placed ${spec.label}`);
+    },
+    [readOnly, interiorDesign, interiorFloorFilter, g, selectedInteriorRoomId, mutateInterior, toast],
+  );
+
+  const startInteriorSymbolDrag = useCallback(
+    (spec: InteriorSymbolSpec, initialX: number, initialY: number) => {
+      if (readOnly || !interiorDesign) return;
+      interiorDragCleanupRef.current?.();
+      setDraggingInteriorSpec(spec);
+      setInteriorDragPreview(null);
+      setInteriorDragHud({ tone: "neutral", text: "Drag onto room floor" });
+      document.body.style.cursor = "grabbing";
+
+      const targetFloor =
+        interiorFloorFilter === "all" ? (g.floors[0]?.index ?? 0) : interiorFloorFilter;
+      const floorY = floorBase(g, targetFloor);
+      let latestHit: InteriorDragPreviewState | null = null;
+      let latestReason: string | undefined;
+      let rafId: number | null = null;
+      let lastX = initialX;
+      let lastY = initialY;
+
+      const updateGhost = (cx: number, cy: number) => {
+        if (interiorGhostRef.current) {
+          interiorGhostRef.current.style.transform = `translate3d(${cx + 14}px, ${cy + 14}px, 0) rotate(-2deg)`;
+        }
+      };
+      requestAnimationFrame(() => updateGhost(initialX, initialY));
+
+      const evaluate = (cx: number, cy: number) => {
+        updateGhost(cx, cy);
+        const hit = viewer.current?.raycastInteriorFloor(cx, cy, floorY) ?? null;
+        if (!hit) {
+          latestHit = null;
+          setInteriorDragPreview(null);
+          setInteriorDragHud({ tone: "neutral", text: "Drag onto room floor" });
+          return;
+        }
+        const clamped = clampFurnitureInsideBuilding(
+          {
+            id: "preview",
+            symbol_id: spec.id,
+            room_id: null,
+            floor: targetFloor,
+            x_m: hit.x_m,
+            z_m: hit.z_m,
+            width: spec.width,
+            depth: spec.depth,
+            height: spec.height,
+            rotation_deg: 0,
+            material: spec.default_material,
+          },
+          g,
+        );
+        const clear = checkFurnitureDoorwayClearance(clamped, g);
+        latestReason = clear.reason;
+        latestHit = {
+          symbol: spec,
+          floor: targetFloor,
+          x_m: clamped.x_m,
+          z_m: clamped.z_m,
+          valid: clear.ok,
+        };
+        setInteriorDragPreview(latestHit);
+        setInteriorDragHud(
+          clear.ok
+            ? {
+                tone: "clear",
+                text: `F${targetFloor} · X ${clamped.x_m.toFixed(2)} m, Z ${clamped.z_m.toFixed(2)} m`,
+              }
+            : {
+                tone: "blocked",
+                text: clear.reason ?? "Blocked by doorway",
+              },
+        );
+      };
+
+      const onMove = (mev: PointerEvent) => {
+        lastX = mev.clientX;
+        lastY = mev.clientY;
+        if (rafId !== null) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          evaluate(lastX, lastY);
+        });
+      };
+
+      const endDrag = (commit: boolean, upEv?: PointerEvent) => {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        if (commit && upEv) evaluate(upEv.clientX, upEv.clientY);
+        cleanup();
+        setDraggingInteriorSpec(null);
+        setInteriorDragPreview(null);
+
+        if (!commit || !latestHit) return;
+        if (!latestHit.valid) {
+          toast.error(latestReason ?? "Cannot block a doorway");
+          return;
+        }
+        const nextId = `int_${Math.random().toString(36).slice(2, 10)}`;
+        const room = findRoomAtPoint(
+          interiorDesign.rooms,
+          latestHit.floor,
+          latestHit.x_m,
+          latestHit.z_m,
+        );
+        mutateInterior((d) => {
+          d.elements.push({
+            id: nextId,
+            symbol_id: spec.id,
+            room_id: room?.id ?? null,
+            floor: latestHit!.floor,
+            x_m: latestHit!.x_m,
+            z_m: latestHit!.z_m,
+            width: spec.width,
+            depth: spec.depth,
+            height: spec.height,
+            rotation_deg: 0,
+            material: spec.default_material,
+            locked: false,
+            visible: true,
+          });
+          return d;
+        });
+        setSelectedInteriorElId(nextId);
+        if (room) setSelectedInteriorRoomId(room.id);
+        toast.success(`Placed ${spec.label}`);
+      };
+
+      const onUp = (ev: PointerEvent) => endDrag(true, ev);
+      const onCancel = () => endDrag(false);
+      const onKey = (ev: KeyboardEvent) => {
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          endDrag(false);
+        }
+      };
+      const cleanup = () => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
+        window.removeEventListener("keydown", onKey);
+        if (interiorDragCleanupRef.current === cleanup) interiorDragCleanupRef.current = null;
+        document.body.style.cursor = "";
+      };
+
+      interiorDragCleanupRef.current = cleanup;
+      window.addEventListener("pointermove", onMove, { passive: true });
+      window.addEventListener("pointerup", onUp, { passive: true });
+      window.addEventListener("pointercancel", onCancel, { passive: true });
+      window.addEventListener("keydown", onKey);
+      evaluate(initialX, initialY);
+    },
+    [readOnly, interiorDesign, interiorFloorFilter, g, mutateInterior, toast],
+  );
 
   const loadComments = useCallback(() => api.comments.list(project.id, e.id).then(setComments).catch(() => {}), [project.id, e.id]);
   useEffect(() => { void loadComments(); }, [loadComments]);
@@ -969,25 +1376,37 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
       if ((ev.ctrlKey || ev.metaKey) && keyLower === "z") {
         ev.preventDefault();
         setContextMenu(null);
-        if (ev.shiftKey) h.redo();
-        else h.undo();
+        if (ev.shiftKey) {
+          if (viewMode === "inside") redoInterior();
+          else h.redo();
+        } else {
+          if (viewMode === "inside") undoInterior();
+          else h.undo();
+        }
         return;
       }
       if ((ev.ctrlKey || ev.metaKey) && keyLower === "y") {
         ev.preventDefault();
         setContextMenu(null);
-        h.redo();
+        if (viewMode === "inside") redoInterior();
+        else h.redo();
         return;
       }
       if ((ev.ctrlKey || ev.metaKey) && keyLower === "d") {
-        if (selectedEl) {
+        if (viewMode === "inside" && selectedInteriorEl) {
+          ev.preventDefault();
+          duplicateInteriorElement(selectedInteriorEl.id);
+        } else if (selectedEl) {
           ev.preventDefault();
           duplicateElement(selectedEl.id);
         }
         return;
       }
       if (ev.key === "Delete" || ev.key === "Backspace") {
-        if (selectedEl) {
+        if (viewMode === "inside" && selectedInteriorEl) {
+          ev.preventDefault();
+          deleteInteriorElement(selectedInteriorEl.id);
+        } else if (selectedEl) {
           ev.preventDefault();
           deleteElement(selectedEl.id);
         }
@@ -1003,6 +1422,9 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
         } else if (clearConfirmOpen) {
           ev.preventDefault();
           setClearConfirmOpen(false);
+        } else if (selectedInteriorElId) {
+          ev.preventDefault();
+          setSelectedInteriorElId(null);
         } else if (selected && !draggingSpec) {
           ev.preventDefault();
           setSelected(null);
@@ -1011,7 +1433,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readOnly, h, selectedEl, selected, contextMenu, copilotPreview, discardCopilot, clearConfirmOpen, draggingSpec, duplicateElement, deleteElement]);
+  }, [readOnly, viewMode, h, undoInterior, redoInterior, selectedEl, selectedInteriorEl, selectedInteriorElId, selected, contextMenu, copilotPreview, discardCopilot, clearConfirmOpen, draggingSpec, duplicateElement, deleteElement, duplicateInteriorElement, deleteInteriorElement]);
 
   useEffect(() => {
     const onFs = () => setFullscreen(document.fullscreenElement === frame.current);
@@ -1788,6 +2210,33 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
               <IconButton label={e.is_favorite ? "Remove favourite" : "Add to favourites"} onClick={() => act("fav", () => api.elevations.favorite(e.id), e.is_favorite ? "Removed from favourites" : "Added to favourites")}>
                 <Heart className={cn("size-4", e.is_favorite && "fill-danger text-danger")} />
               </IconButton>
+              <div
+                role="group"
+                aria-label="Outside or Inside studio view"
+                data-testid="studio-view-mode-toggle"
+                className="flex rounded-lg border border-bronze/30 bg-beige-100/50 p-0.5 text-xs"
+              >
+                {(
+                  [
+                    { v: "outside", label: "Outside (Exterior)" },
+                    { v: "inside", label: "Inside (Interior)" },
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.v}
+                    type="button"
+                    aria-pressed={viewMode === mode.v}
+                    data-testid={`studio-view-${mode.v}`}
+                    onClick={() => switchViewMode(mode.v)}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 font-medium transition-colors",
+                      viewMode === mode.v ? "bg-white text-charcoal shadow-xs" : "text-charcoal-600 hover:text-charcoal",
+                    )}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
               {canEdit && (
                 <div
                   role="group"
@@ -1978,7 +2427,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
             </div>
           </div>
 
-          {!readOnly && (
+          {!readOnly && viewMode === "outside" && (
             <CopilotBar
               prompt={copilotPrompt}
               onPromptChange={setCopilotPrompt}
@@ -2017,7 +2466,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
             />
           )}
 
-          {!viewingVersion && (
+          {!viewingVersion && viewMode === "outside" && (
             <div
               data-testid="main-quick-edit-dock"
               className="flex flex-wrap items-center justify-between gap-1.5 rounded-[var(--radius-card)] border border-line bg-white px-2.5 py-1.5 shadow-[var(--shadow-card)]"
@@ -2148,6 +2597,84 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
             </div>
           )}
 
+          {!viewingVersion && viewMode === "inside" && (
+            <div
+              data-testid="main-quick-edit-dock"
+              className="flex flex-wrap items-center justify-between gap-1.5 rounded-[var(--radius-card)] border border-line bg-white px-2.5 py-1.5 shadow-[var(--shadow-card)]"
+            >
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-charcoal">
+                  <Armchair className="size-3.5 text-bronze" />
+                  Inside Dollhouse Cutaway
+                </span>
+                <div className="flex items-center gap-1 rounded-lg bg-mist p-0.5" data-testid="interior-floor-selector">
+                  <button
+                    type="button"
+                    aria-pressed={interiorFloorFilter === "all"}
+                    onClick={() => setInteriorFloorFilter("all")}
+                    className={cn(
+                      "rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors",
+                      interiorFloorFilter === "all" ? "bg-white text-charcoal shadow-xs" : "text-charcoal-600 hover:text-charcoal",
+                    )}
+                  >
+                    All Floors
+                  </button>
+                  {g.floors.map((fl) => (
+                    <button
+                      key={fl.index}
+                      type="button"
+                      aria-pressed={interiorFloorFilter === fl.index}
+                      onClick={() => setInteriorFloorFilter(fl.index)}
+                      className={cn(
+                        "rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors",
+                        interiorFloorFilter === fl.index ? "bg-white text-charcoal shadow-xs" : "text-charcoal-600 hover:text-charcoal",
+                      )}
+                    >
+                      {fl.index === 0 ? "Ground Floor" : `Floor ${fl.index}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {canEdit && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-1.5 text-[11px]"
+                    aria-label="Quick dock undo interior"
+                    disabled={interiorHistory.past.length === 0}
+                    onClick={undoInterior}
+                    icon={<Undo2 className="size-3" />}
+                  >
+                    Undo
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-1.5 text-[11px]"
+                    aria-label="Quick dock redo interior"
+                    disabled={interiorHistory.future.length === 0}
+                    onClick={redoInterior}
+                    icon={<Redo2 className="size-3" />}
+                  >
+                    Redo
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-6 px-2 text-[11px]"
+                    aria-label="Quick dock save interior"
+                    loading={interiorSaving}
+                    disabled={!interiorHistory.dirty || interiorSaving}
+                    onClick={() => void saveInterior()}
+                    icon={<Save className="size-3" />}
+                  >
+                    Save Interior
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div ref={frame} className={cn("relative overflow-hidden rounded-[var(--radius-card)] border border-line bg-mist", fullscreen ? "h-screen rounded-none" : "h-[56vh] min-h-[420px]")}>
             <LazyViewer
               ref={viewer}
@@ -2162,11 +2689,27 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
               onLightingChange={setLighting}
               showMoodBar={!viewingVersion}
               showDimensions={dims}
-              enableZonePicking={!readOnly && !copilotPreview}
+              viewMode={viewMode}
+              interiorDesign={interiorDesign}
+              interiorFloorFilter={interiorFloorFilter}
+              selectedInteriorElementId={readOnly || viewMode !== "inside" ? null : selectedInteriorElId}
+              onSelectInteriorElement={
+                readOnly || viewMode !== "inside"
+                  ? undefined
+                  : (id) => {
+                      setSelectedInteriorElId(id);
+                      setSelected(null);
+                    }
+              }
+              onSelectInteriorRoom={
+                viewMode === "inside" ? (rid) => setSelectedInteriorRoomId(rid) : undefined
+              }
+              interiorDragPreview={viewMode === "inside" ? interiorDragPreview : null}
+              enableZonePicking={!readOnly && !copilotPreview && viewMode === "outside"}
               violationElementIds={violationElementIds}
-              selectedElementId={readOnly || copilotPreview ? null : selected}
-              onSelectElement={readOnly ? undefined : handle3DSelect}
-              dragPreview={dragPreview}
+              selectedElementId={readOnly || copilotPreview || viewMode !== "outside" ? null : selected}
+              onSelectElement={readOnly || viewMode !== "outside" ? undefined : handle3DSelect}
+              dragPreview={viewMode === "outside" ? dragPreview : null}
               settlingElementId={settlingElementId}
               onPreviewDesignElement={
                 readOnly
@@ -2278,7 +2821,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
             {viewingVersion && (
               <div className="absolute bottom-3 right-3"><Button size="sm" onClick={() => setViewingVersion(null)}>Back to current version</Button></div>
             )}
-            {!readOnly && !copilotPreview && !moveDragState && (selectedEl || selectedSurfaceZone) && (
+            {!readOnly && viewMode === "outside" && !copilotPreview && !moveDragState && (selectedEl || selectedSurfaceZone) && (
               <div
                 data-testid="contextual-edit-bar"
                 role="toolbar"
@@ -2452,6 +2995,135 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                 ) : null}
               </div>
             )}
+            {!readOnly && viewMode === "inside" && selectedInteriorEl && (
+              <div
+                data-testid="interior-contextual-edit-bar"
+                role="toolbar"
+                aria-label="Selected furniture quick controls"
+                onPointerDown={(ev) => ev.stopPropagation()}
+                className="animate-canva-pop absolute bottom-14 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-2xl border border-line bg-white/95 px-2.5 py-1.5 text-xs shadow-[0_8px_28px_rgba(34,45,61,0.16)] backdrop-blur-md sm:bottom-3"
+              >
+                <span className="max-w-[140px] truncate px-1 font-semibold text-charcoal">
+                  {INTERIOR_SYMBOL_BY_ID[selectedInteriorEl.symbol_id]?.label ?? selectedInteriorEl.symbol_id} · F{selectedInteriorEl.floor}
+                </span>
+                <div aria-hidden className="h-4 w-px bg-line" />
+                {([-45, 45, 90] as const).map((deg) => (
+                  <button
+                    key={deg}
+                    type="button"
+                    disabled={Boolean(selectedInteriorEl.locked)}
+                    onClick={() =>
+                      mutateInterior((d) => {
+                        const target = d.elements.find((x) => x.id === selectedInteriorEl.id);
+                        if (target && !target.locked) {
+                          target.rotation_deg = (target.rotation_deg + deg + 360) % 360;
+                        }
+                        return d;
+                      })
+                    }
+                    className="rounded-lg px-2 py-1 text-[11px] font-medium text-charcoal-700 hover:bg-mist disabled:opacity-40"
+                  >
+                    {deg > 0 ? `+${deg}°` : `${deg}°`}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={Boolean(selectedInteriorEl.locked)}
+                  aria-label="Shrink furniture"
+                  onClick={() =>
+                    mutateInterior((d) => {
+                      const target = d.elements.find((x) => x.id === selectedInteriorEl.id);
+                      if (target && !target.locked) {
+                        target.width = Math.max(0.3, Math.round(target.width * 0.9 * 100) / 100);
+                        target.depth = Math.max(0.3, Math.round(target.depth * 0.9 * 100) / 100);
+                      }
+                      return d;
+                    })
+                  }
+                  className="rounded-lg px-2 py-1 text-[11px] font-medium text-charcoal-700 hover:bg-mist disabled:opacity-40"
+                >
+                  -Size
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(selectedInteriorEl.locked)}
+                  aria-label="Enlarge furniture"
+                  onClick={() =>
+                    mutateInterior((d) => {
+                      const target = d.elements.find((x) => x.id === selectedInteriorEl.id);
+                      if (target && !target.locked) {
+                        target.width = Math.min(4.5, Math.round(target.width * 1.1 * 100) / 100);
+                        target.depth = Math.min(4.5, Math.round(target.depth * 1.1 * 100) / 100);
+                      }
+                      return d;
+                    })
+                  }
+                  className="rounded-lg px-2 py-1 text-[11px] font-medium text-charcoal-700 hover:bg-mist disabled:opacity-40"
+                >
+                  +Size
+                </button>
+                <button
+                  type="button"
+                  aria-label="Duplicate furniture"
+                  onClick={() => duplicateInteriorElement(selectedInteriorEl.id)}
+                  className="inline-flex size-7 items-center justify-center rounded-lg text-charcoal-600 hover:bg-mist"
+                >
+                  <Copy className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={selectedInteriorEl.locked ? "Unlock furniture item" : "Lock furniture item"}
+                  onClick={() =>
+                    mutateInterior((d) => {
+                      const target = d.elements.find((x) => x.id === selectedInteriorEl.id);
+                      if (target) target.locked = !target.locked;
+                      return d;
+                    })
+                  }
+                  className={cn(
+                    "inline-flex size-7 items-center justify-center rounded-lg",
+                    selectedInteriorEl.locked ? "bg-amber-100 text-amber-800" : "text-charcoal-600 hover:bg-mist",
+                  )}
+                >
+                  {selectedInteriorEl.locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
+                </button>
+                {INTERIOR_FALLBACK_MATERIALS.filter((m) => ["wood", "stone", "paint"].includes(m.category))
+                  .slice(0, 4)
+                  .map((m) => (
+                    <button
+                      key={m.code}
+                      type="button"
+                      disabled={Boolean(selectedInteriorEl.locked)}
+                      title={m.name}
+                      aria-label={`Apply ${m.name} to furniture`}
+                      onClick={() =>
+                        mutateInterior((d) => {
+                          const target = d.elements.find((x) => x.id === selectedInteriorEl.id);
+                          if (target && !target.locked) {
+                            target.material = m.code;
+                            delete target.color;
+                          }
+                          return d;
+                        })
+                      }
+                      className={cn(
+                        "size-4 rounded-full border transition-transform hover:scale-110 disabled:opacity-40",
+                        selectedInteriorEl.material === m.code ? "border-charcoal ring-1 ring-bronze" : "border-line",
+                      )}
+                      style={{ background: m.color_hex }}
+                    />
+                  ))}
+                <button
+                  type="button"
+                  aria-label="Remove furniture item"
+                  disabled={Boolean(selectedInteriorEl.locked)}
+                  onClick={() => deleteInteriorElement(selectedInteriorEl.id)}
+                  className="inline-flex size-7 items-center justify-center rounded-lg text-charcoal-500 hover:bg-red-50 hover:text-[#DC2626] disabled:opacity-40"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+            )}
           </div>
           {problems.length > 0 && !readOnly && (
             <Notice tone="danger" title="This design breaks structural rules and cannot be saved"><ul className="list-disc pl-4">{problems.slice(0, 5).map((p) => <li key={p}>{p}</li>)}</ul></Notice>
@@ -2477,7 +3149,49 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
 
         {/* side panel */}
         <aside className="min-w-0 rounded-[var(--radius-card)] border border-line bg-white shadow-[var(--shadow-card)] xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:self-start xl:overflow-hidden">
-          {studioMode === "simple" && !readOnly ? (
+          {viewMode === "inside" ? (
+            <div ref={sideScrollRef} className="scroll-thin overflow-y-auto xl:max-h-[calc(100vh-6.5rem)]">
+              {interiorDesign ? (
+                <InteriorStudioPanel
+                  interior={interiorDesign}
+                  materials={materials}
+                  readOnly={readOnly}
+                  dirty={interiorHistory.dirty}
+                  saving={interiorSaving}
+                  furnishingPreset={interiorFurnishing}
+                  selectedRoomId={selectedInteriorRoomId}
+                  selectedElementId={selectedInteriorElId}
+                  onSelectRoom={setSelectedInteriorRoomId}
+                  onSelectElement={setSelectedInteriorElId}
+                  onUpdateRoomFinish={(roomId, patch) => {
+                    if (readOnly) return;
+                    mutateInterior((d) => {
+                      const rm = d.rooms.find((x) => x.id === roomId);
+                      if (rm) Object.assign(rm, patch);
+                      return d;
+                    });
+                  }}
+                  onBeginDragSymbol={startInteriorSymbolDrag}
+                  onClickAddSymbol={clickAddInteriorSymbol}
+                  onUpdateElement={(elId, patch) => {
+                    if (readOnly) return;
+                    mutateInterior((d) => {
+                      const target = d.elements.find((x) => x.id === elId);
+                      if (target) Object.assign(target, patch);
+                      return d;
+                    });
+                  }}
+                  onDeleteElement={deleteInteriorElement}
+                  onAiFurnish={(preset) => void runAiFurnish(preset)}
+                  onSaveInterior={() => void saveInterior()}
+                />
+              ) : (
+                <div className="p-6 text-center text-xs text-charcoal-500">
+                  {interiorLoading ? "Loading interior layout…" : "Preparing rooms for inside studio…"}
+                </div>
+              )}
+            </div>
+          ) : studioMode === "simple" && !readOnly ? (
             <div ref={sideScrollRef} className="scroll-thin overflow-y-auto xl:max-h-[calc(100vh-6.5rem)]">
               <SimpleModePanel
                 design={shownDesign}
@@ -3255,6 +3969,40 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
             ))}
           </div>
         </div>
+      )}
+
+      {draggingInteriorSpec && typeof document !== "undefined" && createPortal(
+        <div
+          ref={interiorGhostRef}
+          data-testid="interior-symbol-drag-ghost"
+          className="pointer-events-none fixed left-0 top-0 z-50 w-56 rounded-xl border border-bronze/60 bg-white/95 p-2.5 shadow-xl backdrop-blur-sm will-change-transform"
+          style={{ transform: "translate3d(-9999px, -9999px, 0) rotate(-2deg)" }}
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg border border-line/70 bg-gradient-to-b from-[#FAF7F1] to-[#EDE5D6]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={getCachedInteriorSymbolThumbnail(draggingInteriorSpec) ?? ""}
+                alt={draggingInteriorSpec.label}
+                className="h-full w-full object-contain"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-charcoal">{draggingInteriorSpec.label}</p>
+              <span
+                className={cn(
+                  "mt-0.5 inline-block max-w-full truncate rounded px-1.5 py-0.5 text-[10px] font-medium",
+                  interiorDragHud.tone === "clear" && "bg-emerald-50 text-emerald-700",
+                  interiorDragHud.tone === "blocked" && "bg-red-50 text-[#DC2626]",
+                  interiorDragHud.tone === "neutral" && "bg-mist text-charcoal-600",
+                )}
+              >
+                {interiorDragHud.text}
+              </span>
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
 
       {draggingSpec && typeof document !== "undefined" && createPortal(

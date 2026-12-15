@@ -2,6 +2,7 @@
 // Consumed by both apps/web (WebGL / R3F) and apps/mobile (expo-gl) by injecting their `three` module and `mergeGeometries`.
 
 import type { HomeScene } from "./home-scene";
+import { buildInteriorParts } from "./interior";
 import {
   buildScene,
   neutralDesign,
@@ -11,7 +12,7 @@ import {
   type SiteBounds,
 } from "./model";
 import { generateTexture } from "./textures";
-import type { ElevationDesign, Material, StructureGeometry, Zone } from "./types";
+import type { ElevationDesign, InteriorDesign, Material, StructureGeometry, Zone } from "./types";
 
 export const MAX_TEX_CACHE = 64;
 
@@ -740,6 +741,66 @@ export function createThreeSceneBuilder<
     return built;
   }
 
+  function buildInteriorSubgroup(
+    geometry: StructureGeometry,
+    interior: InteriorDesign | null | undefined,
+    materials: MaterialLookup,
+    opts?: { wireframe?: boolean; night?: boolean; visibleFloorMax?: number | null },
+  ): BuiltSubgroupResult<TGroup> {
+    const interiorGroup = new three.Group();
+    interiorGroup.name = "Interior";
+    interiorGroup.userData = { category: "interior" };
+
+    const owned: Disposable[] = [];
+    const matCache = new Map<string, TMat>();
+    const wire = !!opts?.wireframe;
+    const nightMood = !!opts?.night;
+    const maxFl = opts?.visibleFloorMax ?? null;
+    const parts = buildInteriorParts(geometry, interior);
+    const getMat = (code: string, color?: string) => {
+      const k = `${code}|${color ?? ""}|${wire}|${nightMood ? "n" : "d"}`;
+      let m = matCache.get(k);
+      if (!m) {
+        m = makeMaterial(materials.get(code), color, false, undefined, nightMood);
+        m.wireframe = wire;
+        matCache.set(k, m);
+        owned.push(m);
+      }
+      return m;
+    };
+
+    let meshCount = 0;
+    for (const p of parts) {
+      if (p.kind !== "box") continue;
+      if (maxFl !== null && p.floorIndex !== undefined && p.floorIndex > maxFl) continue;
+      const mat = getMat(p.material, p.color);
+      const rep = (mat.userData.repeat as number) ?? 1;
+      const geo = boxGeometry(p.size, rep);
+      const mesh = new three.Mesh(geo, mat);
+      mesh.name = `${p.role}_${p.elementId ?? meshCount}`;
+      mesh.position.set(...p.center);
+      if (p.rotationY) mesh.rotation.y = p.rotationY;
+      mesh.castShadow = mesh.receiveShadow = mat.opacity >= 1;
+      mesh.userData = {
+        ...(p.elementId ? { elementId: p.elementId, homeSceneId: p.elementId } : {}),
+        role: p.role,
+        category: "interior",
+        ...(p.floorIndex !== undefined ? { floorIndex: p.floorIndex } : {}),
+      };
+      interiorGroup.add(mesh);
+      owned.push(geo);
+      meshCount += 1;
+    }
+
+    const emptyModel = buildScene(geometry, neutralDesign());
+    return {
+      group: interiorGroup,
+      model: emptyModel,
+      stats: { meshCount, instancedCount: 0, drawCallsEstimate: meshCount },
+      dispose: () => owned.forEach((o) => o.dispose()),
+    };
+  }
+
   return {
     MAX_TEX_CACHE,
     clearTextureCache,
@@ -749,6 +810,7 @@ export function createThreeSceneBuilder<
     buildThreeScene,
     buildStructureSubgroup,
     buildDecorationSubgroup,
+    buildInteriorSubgroup,
     buildHomeThreeScene,
   };
 }

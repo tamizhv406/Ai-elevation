@@ -27,3 +27,6 @@
 - Upgraded the OpenCV detector (`opencv_photo_v7`) with bidirectional CLAHE glare/dark-window detection, ground-line door filtering (`h/w >= 1.45`), and dense multi-storey grid support, raising CMP window recall from `45%` to `76%` (`65%` precision) and door precision from `35%` to `38%`.
 - Added `FACADE_SEG_BACKEND` (`off` default / `hf_api` / `local`) and `backend/requirements-ml.txt` with lazy cached SegFormer-B0 support and automatic OpenCV fallback when ML packages are absent.
 - Added unit tests for bright-glare windows, horizontal street awnings vs doors, and local ML fallback, and restored `backend/benchmark/ground_truth.csv` to header-only before pushing.
+- Added Inside / Interior 3D Studio backend (`InteriorDesign` Alembic migration, 20 symbols, 24 Indian materials, doorway-clearance validator, and `$0` AI Furnish All Rooms presets) isolated cleanly from `StructureVersion` and exterior `ElevationDesign`.
+- Built the Web `Outside ↔ Inside` dollhouse cutaway viewer (`raycastInteriorFloor`, translucent front shell, floor cutaway selector, `InteriorStudioPanel` 3D symbol picker + drag-and-drop, contextual edit bar) and Mobile `Outside` / `Inside` viewer toggle.
+- Added backend, Vitest, Mobile smoke, and Playwright E2E coverage (`20-interior-studio-dollhouse.spec.ts`) for the Interior Studio flow.

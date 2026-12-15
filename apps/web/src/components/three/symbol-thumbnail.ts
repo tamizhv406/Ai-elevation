@@ -1,15 +1,18 @@
 "use client";
 
 import {
+  INTERIOR_FALLBACK_MATERIALS,
   buildDraftElementFromSpec,
   neutralDesign,
   type ElevationDesign,
+  type InteriorDesign,
+  type InteriorSymbolSpec,
   type Material,
   type StructureGeometry,
   type SymbolSpec,
 } from "@aes/shared";
 import * as THREE from "three";
-import { buildDecorationSubgroup, lookup, type MaterialLookup } from "./scene-builder";
+import { buildDecorationSubgroup, buildInteriorSubgroup, lookup, type MaterialLookup } from "./scene-builder";
 
 export const SYMBOL_THUMB_WIDTH = 240;
 export const SYMBOL_THUMB_HEIGHT = 180;
@@ -579,5 +582,183 @@ export function generateSymbolThumbnails(
     disposeSymbolThumbnailRenderer();
   }
 
+  return result;
+}
+
+export function interiorSymbolThumbnailKey(
+  spec: Pick<InteriorSymbolSpec, "id" | "default_material">,
+  materialCode?: string,
+): string {
+  return `int|${spec.id}|${materialCode ?? spec.default_material}`;
+}
+
+export function getCachedInteriorSymbolThumbnail(
+  spec: Pick<InteriorSymbolSpec, "id" | "default_material">,
+  materialCode?: string,
+): string | undefined {
+  return thumbnailCache.get(interiorSymbolThumbnailKey(spec, materialCode));
+}
+
+function render2DInteriorSymbolFallback(spec: InteriorSymbolSpec, fillHex = "#9B6738"): string {
+  const w = SYMBOL_THUMB_WIDTH;
+  const h = SYMBOL_THUMB_HEIGHT;
+  if (typeof document !== "undefined") {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const rgb = hexToRgb(fillHex);
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, "#FAF7F1");
+      grad.addColorStop(1, "#EDE5D6");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#DFD2BC";
+      ctx.fillRect(14, h * 0.66, w - 28, h * 0.24);
+      const bx = w * 0.24;
+      const by = h * 0.24;
+      const bw = w * 0.52;
+      const bh = h * 0.48;
+      ctx.fillStyle = shadeRgb(rgb, 0);
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = shadeRgb(rgb, -32);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, by, bw, bh);
+      return canvas.toDataURL("image/png");
+    }
+  }
+  const rgb = hexToRgb(fillHex);
+  const pixels = new Uint8Array(w * h * 3);
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const idx = (y * w + x) * 3;
+      const inBox = x > 56 && x < w - 56 && y > 40 && y < h - 40;
+      pixels[idx] = inBox ? rgb[0] : 244;
+      pixels[idx + 1] = inBox ? rgb[1] : 240;
+      pixels[idx + 2] = inBox ? rgb[2] : 231;
+    }
+  }
+  return encodePurePng24(w, h, pixels);
+}
+
+function render3DInteriorSymbolThumbnail(
+  renderer: THREE.WebGLRenderer,
+  spec: InteriorSymbolSpec,
+  matLookup: MaterialLookup,
+): string | null {
+  const stageGeom: StructureGeometry = {
+    units: "m",
+    width: Math.max(4, spec.width + 2.2),
+    depth: Math.max(4, spec.depth + 2.2),
+    plinth_height: 0.2,
+    floors: [{ index: 0, height: Math.max(2.9, spec.height + 0.8), label: "Room" }],
+    roof: { type: "flat", pitch_deg: 0, overhang: 0.2, parapet_height: 0.4 },
+    openings: [],
+    balconies: [],
+    porches: [],
+    pillars: [],
+    walls: [],
+    staircase: null,
+    provenance: { width: "user_confirmed", depth: "user_confirmed", floor_height: "user_confirmed" },
+  };
+  const interior: InteriorDesign = {
+    id: "thumb",
+    project_id: "thumb",
+    structure_version_id: "thumb",
+    rooms: [],
+    elements: [
+      {
+        id: `int_thumb_${spec.id}`,
+        symbol_id: spec.id,
+        floor: 0,
+        x_m: 0,
+        z_m: 0,
+        width: spec.width,
+        depth: spec.depth,
+        height: spec.height,
+        rotation_deg: 0,
+        material: spec.default_material,
+        visible: true,
+        locked: false,
+      },
+    ],
+    created_at: "",
+    updated_at: "",
+  };
+  const sub = buildInteriorSubgroup(stageGeom, interior, matLookup);
+  const box = new THREE.Box3().setFromObject(sub.group);
+  if (box.isEmpty()) {
+    sub.dispose();
+    return null;
+  }
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#F4EFE6");
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+
+  const floorGeo = new THREE.PlaneGeometry(Math.max(size.x * 2.4, 3.2), Math.max(size.z * 2.4, 3.2));
+  const floorMat = new THREE.MeshStandardMaterial({ color: "#DFD2BC", roughness: 0.72 });
+  const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+  floorMesh.rotation.x = -Math.PI / 2;
+  floorMesh.position.set(center.x, box.min.y - 0.01, center.z);
+  scene.add(floorMesh);
+  scene.add(sub.group);
+
+  scene.add(new THREE.HemisphereLight("#fffcf6", "#cfc6b6", 1.1));
+  const key = new THREE.DirectionalLight("#fff8ec", 1.65);
+  key.position.set(center.x + 3.5, center.y + 4.5, center.z + 3.8);
+  scene.add(key);
+
+  const cam = new THREE.PerspectiveCamera(34, SYMBOL_THUMB_WIDTH / SYMBOL_THUMB_HEIGHT, 0.05, 80);
+  const maxDim = Math.max(size.y, size.x * 0.85, size.z * 0.85, 0.75);
+  const dist = (maxDim / 2 / Math.tan((34 * Math.PI) / 360)) * 1.62;
+  cam.position.set(center.x + dist * 0.62, center.y + dist * 0.56, center.z + dist * 0.72);
+  cam.lookAt(center);
+  cam.updateMatrixWorld();
+
+  try {
+    renderer.render(scene, cam);
+    return renderer.domElement.toDataURL("image/png");
+  } catch {
+    return null;
+  } finally {
+    floorGeo.dispose();
+    floorMat.dispose();
+    sub.dispose();
+  }
+}
+
+export function generateInteriorSymbolThumbnails(
+  specs: InteriorSymbolSpec[],
+  materials: Material[],
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  const missing: InteriorSymbolSpec[] = [];
+  for (const spec of specs) {
+    const key = interiorSymbolThumbnailKey(spec);
+    const cached = thumbnailCache.get(key);
+    if (cached) result[spec.id] = cached;
+    else missing.push(spec);
+  }
+  if (missing.length === 0) return result;
+
+  const mergedMats = [...INTERIOR_FALLBACK_MATERIALS, ...materials];
+  const matHexMap = new Map(mergedMats.map((m) => [m.code, m.color_hex]));
+  const matLookup = lookup(mergedMats);
+  const renderer = getOrCreateSharedRenderer();
+  try {
+    for (const spec of missing) {
+      const key = interiorSymbolThumbnailKey(spec);
+      let dataUrl = renderer ? render3DInteriorSymbolThumbnail(renderer, spec, matLookup) : null;
+      if (!dataUrl) {
+        dataUrl = render2DInteriorSymbolFallback(spec, matHexMap.get(spec.default_material));
+      }
+      thumbnailCache.set(key, dataUrl);
+      result[spec.id] = dataUrl;
+    }
+  } finally {
+    disposeSymbolThumbnailRenderer();
+  }
   return result;
 }

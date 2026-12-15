@@ -3,6 +3,8 @@
 
 import {
   ELEMENT_LABEL,
+  INTERIOR_FALLBACK_MATERIALS,
+  INTERIOR_SYMBOL_BY_ID,
   ZONE_LABEL,
   applyResizeHandleDrag,
   clampElementToClearance,
@@ -19,11 +21,14 @@ import {
   type FacadeHitCoords,
   type FacadeRect,
   type HomeScene,
+  type InteriorDesign,
+  type InteriorSymbolSpec,
   type Material,
   type ResizeHandle,
   type SiteBounds,
   type SnapGuideLine,
   type StructureGeometry,
+  type StudioViewMode,
 } from "@aes/shared";
 import { Line, OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-three/drei";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
@@ -38,7 +43,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { ElevationFacadePreview2D } from "@/components/elevation/facade-preview-2d";
 import { useLatest } from "@/lib/hooks";
 import { exportThreeSceneToGlb, type GlbExportResult } from "./glb-exporter";
-import { buildDecorationSubgroup, buildStructureSubgroup, lookup } from "./scene-builder";
+import { buildDecorationSubgroup, buildInteriorSubgroup, buildStructureSubgroup, lookup } from "./scene-builder";
 import { cameraPose, CanvasErrorBoundary, Dimension, TextLabel, type ViewPreset } from "./viewer-shared";
 
 export type { ViewPreset };
@@ -121,6 +126,14 @@ export interface ConditioningMapsCapture {
 
 const INITIAL_CAMERA_POS: [number, number, number] = [20, 15, 20];
 
+export interface InteriorDragPreviewState {
+  symbol: InteriorSymbolSpec;
+  x_m: number;
+  z_m: number;
+  floor: number;
+  valid: boolean;
+}
+
 export interface ViewerHandle {
   setView: (v: ViewPreset) => void;
   reset: () => void;
@@ -128,6 +141,7 @@ export interface ViewerHandle {
   captureConditioningMaps: () => Promise<ConditioningMapsCapture>;
   exportGlb: (homeScene?: HomeScene, filename?: string) => Promise<GlbExportResult>;
   raycastFacade: (clientX: number, clientY: number) => FacadeHitCoords | null;
+  raycastInteriorFloor: (clientX: number, clientY: number, floorY: number) => { x_m: number; z_m: number } | null;
 }
 
 export interface ViewerProps {
@@ -168,6 +182,13 @@ export interface ViewerProps {
   trashDropZoneRef?: React.RefObject<HTMLDivElement | null>;
   onMoveDragStateChange?: (state: { elementId: string; overTrash: boolean } | null) => void;
   onDropToTrash?: (baseline: ElevationDesign, el: DesignElement) => void;
+  viewMode?: StudioViewMode;
+  interiorDesign?: InteriorDesign | null;
+  interiorFloorFilter?: number | "all";
+  selectedInteriorElementId?: string | null;
+  onSelectInteriorElement?: (id: string | null) => void;
+  onSelectInteriorRoom?: (roomId: string | null) => void;
+  interiorDragPreview?: InteriorDragPreviewState | null;
 }
 
 interface HoverTip {
@@ -223,6 +244,13 @@ function resolvePickable(
     }
     if (elementId === "zone:parapet") {
       return { id: elementId, label: "Roof · Parapet" };
+    }
+    if (role.startsWith("interior:")) {
+      const symId = role.slice("interior:".length) as keyof typeof INTERIOR_SYMBOL_BY_ID;
+      return { id: elementId, label: INTERIOR_SYMBOL_BY_ID[symId]?.label ?? symId };
+    }
+    if (elementId.startsWith("room:")) {
+      return { id: elementId, label: "Room Style (Wall & Floor)" };
     }
     if (role.startsWith("element:")) {
       const elType = role.slice("element:".length);
@@ -297,6 +325,36 @@ function SmartGuideLines({
           />
         );
       })}
+    </group>
+  );
+}
+
+function InteriorDragPreviewOverlay({
+  geometry,
+  preview,
+}: {
+  geometry: StructureGeometry;
+  preview: InteriorDragPreviewState;
+}) {
+  let y0 = geometry.plinth_height ?? 0.45;
+  for (const fl of geometry.floors) {
+    if (fl.index === preview.floor) break;
+    y0 += fl.height || 3.1;
+  }
+  const color = preview.valid ? "#10B981" : "#DC2626";
+  const w = Math.max(0.25, preview.symbol.width);
+  const d = Math.max(0.25, preview.symbol.depth);
+  const h = Math.max(0.08, preview.symbol.height);
+  return (
+    <group userData={{ helper: true }}>
+      <mesh position={[preview.x_m, y0 + h / 2, preview.z_m]} userData={{ helper: true }}>
+        <boxGeometry args={[w, h, d]} />
+        <meshStandardMaterial color={color} transparent opacity={0.42} depthWrite={false} />
+      </mesh>
+      <mesh position={[preview.x_m, y0 + 0.02, preview.z_m]} rotation={[-Math.PI / 2, 0, 0]} userData={{ helper: true }}>
+        <planeGeometry args={[w + 0.14, d + 0.14]} />
+        <meshBasicMaterial color={color} transparent opacity={0.32} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
     </group>
   );
 }
@@ -1015,10 +1073,17 @@ function Scene({
     trashDropZoneRef,
     onMoveDragStateChange,
     onDropToTrash,
+    viewMode = "outside",
+    interiorDesign = null,
+    interiorFloorFilter = "all",
+    selectedInteriorElementId = null,
+    onSelectInteriorElement,
+    onSelectInteriorRoom,
+    interiorDragPreview = null,
   } = props;
   const { gl, scene, camera, size: viewport } = useThree();
   const controls = useRef<OrbitControlsImpl>(null);
-  const mats = useMemo(() => lookup(materials), [materials]);
+  const mats = useMemo(() => lookup([...INTERIOR_FALLBACK_MATERIALS, ...materials]), [materials]);
   const readyRef = useLatest(props.onReadyChange);
   const [hoveredTip, setHoveredTip] = useState<HoverTip | null>(null);
   const [gizmoDragging, setGizmoDragging] = useState(false);
@@ -1040,6 +1105,17 @@ function Scene({
   const terraceStyle = design.parapet_config?.terrace_railing_style;
   const terraceMat = design.parapet_config?.terrace_railing_material;
 
+  const effectiveHiddenFloors = useMemo(() => {
+    if (viewMode === "inside" && typeof interiorFloorFilter === "number") {
+      const hidden = new Set(hiddenFloors ?? []);
+      for (const fl of geometry.floors) {
+        if (fl.index > interiorFloorFilter) hidden.add(fl.index);
+      }
+      return Array.from(hidden);
+    }
+    return hiddenFloors;
+  }, [viewMode, interiorFloorFilter, hiddenFloors, geometry.floors]);
+
   // Sealed Structure subgroup — does NOT rebuild when modular elements, pitch, overhang, or parapet style scrub!
   const isNightOrDusk = Boolean(lighting.night || lighting.mood === "dusk");
   const structureBuilt = useMemo(() => {
@@ -1048,7 +1124,7 @@ function Scene({
       elements: [],
       lighting: { ...design.lighting, facade_uplights: false, cove_lighting: false },
     };
-    return buildStructureSubgroup(geometry, shellDesign, mats, { wireframe, explodeFloors, showStructural, hiddenFloors, night: isNightOrDusk });
+    return buildStructureSubgroup(geometry, shellDesign, mats, { wireframe, explodeFloors, showStructural, hiddenFloors: effectiveHiddenFloors, night: isNightOrDusk });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     geometry,
@@ -1065,17 +1141,29 @@ function Scene({
     wireframe,
     explodeFloors,
     showStructural,
-    hiddenFloors,
+    effectiveHiddenFloors,
     isNightOrDusk,
   ]);
   useEffect(() => () => structureBuilt.dispose(), [structureBuilt]);
 
   // Independent ElevationDesign subgroup — updates live at rAF speed without touching Structure meshes!
   const decoBuilt = useMemo(
-    () => buildDecorationSubgroup(geometry, design, mats, { wireframe, explodeFloors, showStructural, hiddenFloors, night: isNightOrDusk }),
-    [geometry, design, mats, wireframe, explodeFloors, showStructural, hiddenFloors, isNightOrDusk],
+    () => buildDecorationSubgroup(geometry, design, mats, { wireframe, explodeFloors, showStructural, hiddenFloors: effectiveHiddenFloors, night: isNightOrDusk }),
+    [geometry, design, mats, wireframe, explodeFloors, showStructural, effectiveHiddenFloors, isNightOrDusk],
   );
   useEffect(() => () => decoBuilt.dispose(), [decoBuilt]);
+
+  // Isolated InteriorDesign subgroup (room finishes & 20 modular interior symbols)
+  const interiorBuilt = useMemo(
+    () =>
+      buildInteriorSubgroup(geometry, interiorDesign, mats, {
+        wireframe,
+        night: isNightOrDusk,
+        visibleFloorMax: viewMode === "inside" && typeof interiorFloorFilter === "number" ? interiorFloorFilter : null,
+      }),
+    [geometry, interiorDesign, mats, wireframe, isNightOrDusk, viewMode, interiorFloorFilter],
+  );
+  useEffect(() => () => interiorBuilt.dispose(), [interiorBuilt]);
 
   // 180 ms settle scale micro-animation on freshly dropped element meshes
   const settleTimerRef = useRef<{ id: string; elapsed: number } | null>(null);
@@ -1098,7 +1186,70 @@ function Scene({
     rootGroup.userData = { schemaVersion: "1.0", units: "m", width: geometry.width, depth: geometry.depth };
     rootGroup.add(structureBuilt.group);
     rootGroup.add(decoBuilt.group);
-  }, [rootGroup, structureBuilt, decoBuilt, geometry.width, geometry.depth]);
+    interiorBuilt.group.visible = viewMode === "inside";
+    rootGroup.add(interiorBuilt.group);
+  }, [rootGroup, structureBuilt, decoBuilt, interiorBuilt, viewMode, geometry.width, geometry.depth]);
+
+  // Non-destructive Dollhouse Cutaway when Inside mode is active: hides roof & upper exterior caps, makes front wall translucent
+  useEffect(() => {
+    if (viewMode !== "inside") return;
+    const savedVis: [THREE.Object3D, boolean][] = [];
+    const savedMats: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    const roofRoles = new Set(["roof", "roof_slab", "roof_fascia", "parapet", "gable_wall", "shed_wall"]);
+
+    const hideObj = (o: THREE.Object3D) => {
+      savedVis.push([o, o.visible]);
+      o.visible = false;
+    };
+
+    const roofGroup = structureBuilt.group.getObjectByName("Roof");
+    if (roofGroup) hideObj(roofGroup);
+
+    const processGroup = (grp: THREE.Group) => {
+      grp.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const role = String(m.userData.role ?? "");
+        const eid = String(m.userData.elementId ?? "");
+        const flIdx = typeof m.userData.floorIndex === "number" ? m.userData.floorIndex : null;
+        if (
+          roofRoles.has(role) ||
+          eid === "zone:roof" ||
+          eid === "zone:parapet" ||
+          role === "element:rooftop_solar_array" ||
+          role === "element:water_tank_louver" ||
+          (typeof interiorFloorFilter === "number" && flIdx !== null && flIdx > interiorFloorFilter)
+        ) {
+          hideObj(m);
+          return;
+        }
+        if (m.userData.facade === "front") {
+          const base = m.material as THREE.MeshStandardMaterial;
+          if (base && typeof base.clone === "function") {
+            const ghost = base.clone();
+            ghost.transparent = true;
+            ghost.opacity = 0.14;
+            ghost.depthWrite = false;
+            savedMats.push([m, m.material]);
+            m.material = ghost;
+          }
+        }
+      });
+    };
+    processGroup(structureBuilt.group);
+    processGroup(decoBuilt.group);
+
+    return () => {
+      savedVis.forEach(([o, prevVis]) => {
+        o.visible = prevVis;
+      });
+      savedMats.forEach(([m, origMat]) => {
+        const cloned = m.material as THREE.Material;
+        cloned.dispose();
+        m.material = origMat;
+      });
+    };
+  }, [viewMode, interiorFloorFilter, structureBuilt, decoBuilt]);
 
   // Highlight selected, violating (free_strips overlap), dimmed (drag-to-trash), and hovered meshes cleanly.
   const violationKey = violationElementIds.join("|");
@@ -1115,6 +1266,7 @@ function Scene({
       const isViolating = Boolean(eid && violationSet.has(eid));
       const isSelected = Boolean(
         (eid && eid === selectedElementId) ||
+          (eid && eid === selectedInteriorElementId) ||
           (surfPrefix === "surface" && m.userData.facade === surfFac && m.userData.zone === surfZone),
       );
       const isHovered = Boolean(hoveredTip && (m.uuid === hoveredTip.meshUuid || (eid && eid === hoveredTip.id)));
@@ -1146,7 +1298,7 @@ function Scene({
         (m.material as THREE.Material).dispose();
         m.material = orig;
       });
-  }, [rootGroup, structureBuilt, decoBuilt, selectedElementId, hoveredTip, violationKey, dimmedId]);
+  }, [rootGroup, structureBuilt, decoBuilt, interiorBuilt, selectedElementId, selectedInteriorElementId, hoveredTip, violationKey, dimmedId]);
 
   const box = useMemo(() => {
     const b = decoBuilt.model.bounds;
@@ -1301,13 +1453,50 @@ function Scene({
     }
   });
 
+  const prevViewModeRef = useRef<StudioViewMode>(viewMode);
+  useEffect(() => {
+    if (viewMode === "inside") {
+      if (interactiveRef.current === false) return;
+      const curSize = bsizeRef.current;
+      const curCenter = centerRef.current;
+      const span = Math.max(curSize.x, curSize.z, 6);
+      const targetFloor = typeof interiorFloorFilter === "number" ? interiorFloorFilter : Math.max(0, geometry.floors.length - 1);
+      let fy = geometry.plinth_height ?? 0.45;
+      for (const fl of geometry.floors) {
+        if (fl.index === targetFloor) break;
+        fy += fl.height || 3.1;
+      }
+      const targetPos = new THREE.Vector3(
+        curCenter.x + span * 0.36,
+        fy + span * 0.85,
+        curCenter.z + span * 0.72,
+      );
+      const lookTgt = new THREE.Vector3(curCenter.x, fy + 1.1, curCenter.z);
+      camAnimRef.current = {
+        fromPos: camera.position.clone(),
+        toPos: targetPos,
+        fromTgt: controls.current?.target.clone() ?? curCenter.clone(),
+        toTgt: lookTgt,
+        elapsed: 0,
+        duration: 0.4,
+      };
+      prevViewModeRef.current = "inside";
+    } else if (prevViewModeRef.current === "inside") {
+      prevViewModeRef.current = "outside";
+      applyView(view);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, interiorFloorFilter]);
+
   useEffect(() => {
     if (firstCameraSync.current) {
       firstCameraSync.current = false;
       applyViewImmediate(view);
       return;
     }
-    applyView(view);
+    if (viewMode === "outside") {
+      applyView(view);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, ortho]);
 
@@ -1455,6 +1644,22 @@ function Scene({
       }
       return bestHit;
     },
+    raycastInteriorFloor: (clientX: number, clientY: number, floorY: number): { x_m: number; z_m: number } | null => {
+      const rect = gl.domElement.getBoundingClientRect();
+      if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+        return null;
+      }
+      const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(ndc, camera);
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -floorY);
+      const hit = new THREE.Vector3();
+      if (!raycaster.ray.intersectPlane(plane, hit)) return null;
+      return { x_m: Number(hit.x.toFixed(3)), z_m: Number(hit.z.toFixed(3)) };
+    },
   }));
 
   const sun = useMemo(() => {
@@ -1559,9 +1764,24 @@ function Scene({
           }
         }}
         onClick={(e: ThreeEvent<MouseEvent>) => {
-          if (!onSelectElement || e.delta > 4 || gizmoDragging) return;
+          if (e.delta > 4 || gizmoDragging) return;
           e.stopPropagation();
-          const picked = resolvePickable((e.object.userData ?? {}) as Record<string, unknown>, enableZonePicking);
+          const ud = (e.object.userData ?? {}) as Record<string, unknown>;
+          const role = typeof ud.role === "string" ? ud.role : "";
+          const eid = typeof ud.elementId === "string" ? ud.elementId : null;
+          if (viewMode === "inside" && eid) {
+            if (role.startsWith("interior:")) {
+              onSelectInteriorElement?.(eid);
+              return;
+            }
+            if (eid.startsWith("room:")) {
+              onSelectInteriorElement?.(null);
+              onSelectInteriorRoom?.(eid.slice("room:".length));
+              return;
+            }
+          }
+          if (!onSelectElement) return;
+          const picked = resolvePickable(ud, enableZonePicking);
           onSelectElement(picked?.id ?? null);
         }}
         onContextMenu={(e: ThreeEvent<MouseEvent>) => {
@@ -1579,6 +1799,7 @@ function Scene({
       />
 
       {dragPreview && <DragPreviewOverlay geometry={geometry} preview={dragPreview} materials={mats} topHeight={topHeight} />}
+      {interiorDragPreview && <InteriorDragPreviewOverlay geometry={geometry} preview={interiorDragPreview} />}
 
       {canGizmo && selectedDesignEl && (
         <SelectionGizmo3D

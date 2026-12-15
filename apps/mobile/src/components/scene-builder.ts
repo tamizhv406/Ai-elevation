@@ -33,5 +33,6 @@ export const {
   buildThreeScene,
   buildStructureSubgroup,
   buildDecorationSubgroup,
+  buildInteriorSubgroup,
   buildHomeThreeScene,
 } = builder;

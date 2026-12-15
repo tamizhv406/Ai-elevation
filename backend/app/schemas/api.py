@@ -870,3 +870,81 @@ class IssueIn(BaseModel):
 class IssuePatch(BaseModel):
     status: Literal["open", "in_progress", "resolved"]
     admin_note: str | None = Field(default=None, max_length=5000)
+
+
+# ------------------------------------------------------------------ interior studio
+class InteriorRoomSchema(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=80)
+    floor: int = Field(ge=0, le=60)
+    room_type: Literal["living", "bedroom", "kitchen", "bath", "foyer", "study"] = "living"
+    x: float
+    z: float
+    width: float = Field(gt=0.3, le=200)
+    depth: float = Field(gt=0.3, le=200)
+    wall_paint: str = Field(default="int_paint_ivory_silk", min_length=2, max_length=64)
+    flooring: str = Field(default="int_floor_vitrified_beige", min_length=2, max_length=64)
+
+
+class InteriorElementSchema(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    symbol_id: str = Field(min_length=2, max_length=64)
+    room_id: str | None = Field(default=None, max_length=64)
+    floor: int = Field(default=0, ge=0, le=60)
+    x_m: float
+    z_m: float
+    width: float = Field(gt=0.05, le=30)
+    depth: float = Field(gt=0.05, le=30)
+    height: float = Field(gt=0.01, le=20)
+    rotation_deg: float = Field(default=0.0, ge=-360, le=360)
+    material: str | None = Field(default=None, max_length=64)
+    color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    visible: bool = True
+    locked: bool = False
+
+
+class InteriorDesignIn(BaseModel):
+    structure_version_id: str | None = None
+    rooms: list[InteriorRoomSchema] = Field(max_length=120)
+    elements: list[InteriorElementSchema] = Field(max_length=300)
+
+
+class InteriorDesignOut(BaseModel):
+    id: str
+    project_id: str
+    structure_version_id: str
+    rooms: list[InteriorRoomSchema]
+    elements: list[InteriorElementSchema]
+    updated_by: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class InteriorAiFurnishIn(BaseModel):
+    preset: Literal["Warm Modern Indian", "Chettinad Classic", "Minimalist Studio"] = "Warm Modern Indian"
+    structure_version_id: str | None = None
+
+
+class InteriorAiFurnishOut(BaseModel):
+    interior: InteriorDesignOut
+    summary: str
+
+
+class InteriorSymbolOut(BaseModel):
+    id: str
+    label: str
+    category: str
+    width: float
+    depth: float
+    height: float
+    default_material: str
+    floor_hugging: bool
+    ceiling_mounted: bool
+    description: str
+
+
+class InteriorCatalogOut(BaseModel):
+    categories: list[str]
+    symbols: list[InteriorSymbolOut]
+    materials: list[MaterialOut]
+    furnish_presets: list[str]

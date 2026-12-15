@@ -611,3 +611,17 @@ class DesignTemplate(IdMixin, Base):
     zone_choices: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     custom_elements: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
+
+
+class InteriorDesign(IdMixin, TimestampMixin, Base):
+    """Per-project interior layout & room finishes tied to a StructureVersion, isolated from exterior ElevationDesign."""
+
+    __tablename__ = "interior_designs"
+    __table_args__ = (UniqueConstraint("project_id", "structure_version_id", name="uq_interior_project_structure"),)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=False)
+    structure_version_id: Mapped[str] = mapped_column(
+        ForeignKey("structure_versions.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    rooms_json: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    elements_json: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    updated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

@@ -105,4 +105,16 @@ describe("mobile parity routes and viewer smoke checks", () => {
     assert.match(projectScreen, /applyTemplate/);
     assert.match(projectScreen, /My templates/);
   });
+
+  it("wires mobile Outside / Inside dollhouse view toggle and interior subgroup rendering", () => {
+    const modelViewer = readRel("src/components/model-viewer.tsx");
+    const elevScreen = readRel("src/app/elevation/[id].tsx");
+
+    assert.match(modelViewer, /buildInteriorSubgroup/);
+    assert.match(modelViewer, /INTERIOR_FALLBACK_MATERIALS/);
+    assert.match(modelViewer, /Inside interior view/);
+    assert.match(modelViewer, /Outside exterior view/);
+    assert.match(elevScreen, /api\.interiors\.get/);
+    assert.match(elevScreen, /interiorDesign=\{interiorDesign\}/);
+  });
 });

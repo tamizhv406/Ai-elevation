@@ -10,3 +10,4 @@ export * from "./textures";
 export * from "./format";
 export * from "./three-scene";
 export * from "./photo-scale";
+export * from "./interior";

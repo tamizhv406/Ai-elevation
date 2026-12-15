@@ -15,6 +15,7 @@ from app.api.routes import (
     customers,
     elevations,
     exports,
+    interiors,
     jobs,
     materials,
     projects,
@@ -97,7 +98,7 @@ def create_app() -> FastAPI:
             reset_request_id(token)
 
     for r in (auth.router, customers.router, projects.router, projects.dash, uploads.router, structures.router, elevations.router,
-              collaboration.router, jobs.router, materials.router, exports.router, realtime.router, admin.router, admin.issues):
+              interiors.router, collaboration.router, jobs.router, materials.router, exports.router, realtime.router, admin.router, admin.issues):
         app.include_router(r, prefix=s.api_prefix)
 
     from app.db.session import engine

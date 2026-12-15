@@ -19,6 +19,7 @@ import {
   type PhotorealEnvironmentPreset,
   type PhotorealLightingMood,
   type PhotorealRenderOut,
+  type StudioViewMode,
 } from "@aes/shared";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
@@ -86,6 +87,7 @@ export default function ElevationScreen() {
   const [editHistory, setEditHistory] = useState<HistoryState<ElevationDesign> | null>(null);
   const [editSyncedVersionId, setEditSyncedVersionId] = useState<string | null>(null);
   const [night, setNight] = useState(false);
+  const [viewMode, setViewMode] = useState<StudioViewMode>("outside");
   const [busy, setBusy] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   const [comments, setComments] = useState<Comment[]>([]);
@@ -118,10 +120,11 @@ export default function ElevationScreen() {
       api.elevations.homeScene(id).catch(() => null),
       api.elevations.photorealRenders(id).catch(() => [] as PhotorealRenderOut[]),
     ]);
+    const interiorDesign = await api.interiors.get(detail.project.id, detail.structure.id).catch(() => null);
     materialCache = materials;
     setRenders(photorealList);
     if (photorealList.length > 0) setActiveRender((cur) => cur ?? photorealList[0]);
-    return { detail, materials, homeScene };
+    return { detail, materials, homeScene, interiorDesign };
   }, [id]);
 
   const projectId = data.data?.detail.project.id;
@@ -130,7 +133,7 @@ export default function ElevationScreen() {
 
   if (data.loading && !data.data) return <Loading />;
   if (data.error || !data.data) return <ErrorView error={data.error} onRetry={data.reload} />;
-  const { detail, materials, homeScene } = data.data;
+  const { detail, materials, homeScene, interiorDesign } = data.data;
   const e = detail.elevation;
   const v = e.current_version!;
   const savedDesign = homeScene?.elevation_design ?? v.design;
@@ -279,6 +282,9 @@ export default function ElevationScreen() {
           materials={materials}
           homeScene={copilotProposal || editDirty ? null : homeScene}
           night={night}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          interiorDesign={interiorDesign}
         />
         <View style={[s.row, { justifyContent: "space-between", marginVertical: 12 }]}>
           <View style={{ flex: 1 }}>

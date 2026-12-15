@@ -1061,3 +1061,103 @@ export interface MixDesignsResponse {
   version: ElevationVersion;
   dropped: DroppedElementItem[];
 }
+
+// ------------------------------------------------------------------ interior 3D studio
+export type StudioViewMode = "outside" | "inside";
+
+export type InteriorRoomType = "living" | "bedroom" | "kitchen" | "bath" | "foyer" | "study";
+
+export type InteriorSymbolCategory =
+  | "Living & Seating"
+  | "Bedroom & Storage"
+  | "Kitchen & Dining"
+  | "Bath & Utility"
+  | "Lighting & Decor";
+
+export type InteriorSymbolId =
+  | "sofa_l_shape"
+  | "bed_queen"
+  | "bed_king"
+  | "dining_table_4"
+  | "dining_table_6"
+  | "kitchen_counter_l"
+  | "wardrobe_sliding"
+  | "tv_unit_console"
+  | "study_desk_chair"
+  | "pooja_mandap_unit"
+  | "bathroom_vanity_wc"
+  | "coffee_table"
+  | "indoor_planter_ficus"
+  | "ceiling_fan_modern"
+  | "chandelier_warm"
+  | "staircase_wooden"
+  | "wash_basin_mirror"
+  | "shoe_rack_entry"
+  | "bookshelf_tall"
+  | "rug_woven_area";
+
+export interface InteriorSymbolSpec {
+  id: InteriorSymbolId;
+  label: string;
+  category: InteriorSymbolCategory;
+  width: number;
+  depth: number;
+  height: number;
+  default_material: string;
+  floor_hugging: boolean;
+  ceiling_mounted: boolean;
+  description: string;
+}
+
+export interface InteriorRoom {
+  id: string;
+  name: string;
+  floor: number;
+  room_type: InteriorRoomType;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  wall_paint: string;
+  flooring: string;
+}
+
+export interface InteriorElement {
+  id: string;
+  symbol_id: InteriorSymbolId;
+  room_id?: string | null;
+  floor: number;
+  x_m: number;
+  z_m: number;
+  width: number;
+  depth: number;
+  height: number;
+  rotation_deg: number;
+  material?: string | null;
+  color?: string | null;
+  visible?: boolean;
+  locked?: boolean;
+}
+
+export interface InteriorDesign {
+  id: string;
+  project_id: string;
+  structure_version_id: string;
+  rooms: InteriorRoom[];
+  elements: InteriorElement[];
+  updated_by?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InteriorCatalog {
+  categories: InteriorSymbolCategory[];
+  symbols: InteriorSymbolSpec[];
+  materials: Material[];
+  furnish_presets: ("Warm Modern Indian" | "Chettinad Classic" | "Minimalist Studio")[];
+}
+
+export interface InteriorAiFurnishResponse {
+  interior: InteriorDesign;
+  summary: string;
+}

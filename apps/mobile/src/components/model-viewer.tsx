@@ -1,11 +1,14 @@
 // Native 3D viewer: renders the same parametric model / HomeScene v1.0 as the web app with three.js
 // on an expo-gl context. One finger orbits, two fingers pinch-zoom, view presets & layer/floor pills toggle live.
 import {
+  INTERIOR_FALLBACK_MATERIALS,
   kelvinToHex,
   type ElevationDesign,
   type HomeScene,
+  type InteriorDesign,
   type Material,
   type StructureGeometry,
+  type StudioViewMode,
 } from "@aes/shared";
 import { GLView, type ExpoWebGLRenderingContext } from "expo-gl";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
@@ -13,7 +16,7 @@ import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowD
 import * as THREE from "three";
 import { snapshotToDataUrl } from "@/lib/media";
 import { colors } from "@/lib/theme";
-import { buildHomeThreeScene, buildThreeScene, lookup, type BuiltScene } from "./scene-builder";
+import { buildHomeThreeScene, buildInteriorSubgroup, buildThreeScene, lookup, type BuiltScene } from "./scene-builder";
 
 export type ViewPreset = "perspective" | "front" | "back" | "left" | "right" | "top";
 const PRESETS: { v: ViewPreset; label: string; az: number; polar: number }[] = [
@@ -93,6 +96,9 @@ export interface ModelViewerProps {
   night?: boolean;
   showFacadeToggle?: boolean;
   shadows?: boolean;
+  viewMode?: StudioViewMode;
+  onViewModeChange?: (mode: StudioViewMode) => void;
+  interiorDesign?: InteriorDesign | null;
 }
 
 export const ModelViewer = forwardRef<ModelViewerHandle, ModelViewerProps>(function ModelViewer({
@@ -104,6 +110,9 @@ export const ModelViewer = forwardRef<ModelViewerHandle, ModelViewerProps>(funct
   night = false,
   showFacadeToggle = true,
   shadows: initialShadows = true,
+  viewMode: controlledViewMode,
+  onViewModeChange,
+  interiorDesign = null,
 }, ref) {
   const { width: winW, height: winH } = useWindowDimensions();
   const isLandscape = winW > winH;
@@ -114,10 +123,37 @@ export const ModelViewer = forwardRef<ModelViewerHandle, ModelViewerProps>(funct
   const [showFacade, setShowFacade] = useState(showFacadeToggle);
   const [showShadows, setShowShadows] = useState(initialShadows);
   const [hiddenFloors, setHiddenFloors] = useState<number[]>([]);
+  const [internalViewMode, setInternalViewMode] = useState<StudioViewMode>("outside");
+  const [interiorFloorFilter, setInteriorFloorFilter] = useState<number | "all">("all");
+  const viewMode: StudioViewMode = controlledViewMode ?? internalViewMode;
+  const setViewMode = (m: StudioViewMode) => {
+    setInternalViewMode(m);
+    onViewModeChange?.(m);
+    if (m === "inside") {
+      orbit.current.az = Math.PI * 0.24;
+      orbit.current.polar = Math.PI * 0.29;
+      dirty.current = true;
+    } else {
+      orbit.current.az = PRESETS[0].az;
+      orbit.current.polar = PRESETS[0].polar;
+      dirty.current = true;
+    }
+  };
   const [glError, setGlError] = useState<string | null>(null);
   const orbit = useRef<Orbit>({ az: PRESETS[0].az, polar: PRESETS[0].polar, dist: 30 });
   const dirty = useRef(true);
   const sceneRef = useRef<SceneState | null>(null);
+  const interiorLookupRef = useMemo(
+    () => lookup([...INTERIOR_FALLBACK_MATERIALS, ...materials]),
+    [materials],
+  );
+  const effectiveHiddenFloors = useMemo(() => {
+    if (viewMode !== "inside" || interiorFloorFilter === "all") return hiddenFloors;
+    const extra = (geometry.floors ?? [])
+      .filter((f) => f.index > interiorFloorFilter)
+      .map((f) => f.index);
+    return Array.from(new Set([...hiddenFloors, ...extra]));
+  }, [viewMode, interiorFloorFilter, hiddenFloors, geometry.floors]);
   const glViewRef = useRef<GLView | null>(null);
   const lookupRef = useMemo(() => lookup(materials), [materials]);
 
@@ -176,13 +212,44 @@ export const ModelViewer = forwardRef<ModelViewerHandle, ModelViewerProps>(funct
     s.root.clear();
     s.lights.clear();
     const built = homeScene
-      ? buildHomeThreeScene(homeScene, geometry, activeDesign, lookupRef, { hiddenFloors, night })
-      : buildThreeScene(geometry, activeDesign, lookupRef, { hiddenFloors, night });
+      ? buildHomeThreeScene(homeScene, geometry, activeDesign, lookupRef, { hiddenFloors: effectiveHiddenFloors, night })
+      : buildThreeScene(geometry, activeDesign, lookupRef, { hiddenFloors: effectiveHiddenFloors, night });
     built.structureGroup.visible = showStructure;
-    built.decorationGroup.visible = showFacadeToggle && showFacade;
+    built.decorationGroup.visible = viewMode === "outside" && showFacadeToggle && showFacade;
+    if (viewMode === "inside") {
+      built.structureGroup.traverse((obj) => {
+        if (obj.name === "Roof" || obj.userData?.role === "roof" || obj.userData?.role === "parapet") {
+          obj.visible = false;
+        }
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh && (obj.userData?.facade === "front" || obj.name.toLowerCase().includes("front"))) {
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          mats.forEach((mat) => {
+            if (mat && "opacity" in mat) {
+              mat.transparent = true;
+              mat.opacity = 0.14;
+              mat.depthWrite = false;
+              mat.needsUpdate = true;
+            }
+          });
+        }
+      });
+    }
     s.root.add(built.group);
+    let disposeInterior: (() => void) | null = null;
+    if (viewMode === "inside" && interiorDesign) {
+      const interiorBuilt = buildInteriorSubgroup(geometry, interiorDesign, interiorLookupRef, {
+        night,
+        visibleFloorMax: interiorFloorFilter === "all" ? null : interiorFloorFilter,
+      });
+      s.root.add(interiorBuilt.group);
+      disposeInterior = interiorBuilt.dispose;
+    }
     s.built = built;
-    s.dispose = built.dispose;
+    s.dispose = () => {
+      built.dispose();
+      disposeInterior?.();
+    };
     const b = built.model.bounds;
     s.center.set((b.min[0] + b.max[0]) / 2, (b.max[1] - b.min[1]) * 0.42, (b.min[2] + b.max[2]) / 2);
     s.span = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
@@ -201,22 +268,22 @@ export const ModelViewer = forwardRef<ModelViewerHandle, ModelViewerProps>(funct
     dirty.current = true;
   };
 
-  // (Re)build the building when geometry, design, HomeScene, night mode, or hiddenFloors change.
+  // (Re)build the building when geometry, design, HomeScene, night mode, viewMode, interior, or hiddenFloors change.
   useEffect(() => {
     const s = sceneRef.current;
     if (!s) return;
     buildCurrentScene(s);
-  }, [geometry, activeDesign, homeScene, night, lookupRef, hiddenFloors]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [geometry, activeDesign, homeScene, night, lookupRef, interiorLookupRef, effectiveHiddenFloors, viewMode, interiorDesign, interiorFloorFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Layer visibility & shadow toggles update Three.js state directly without rebuilding geometry.
   useEffect(() => {
     const s = sceneRef.current;
     if (!s?.built) return;
     s.built.structureGroup.visible = showStructure;
-    s.built.decorationGroup.visible = showFacadeToggle && showFacade;
+    s.built.decorationGroup.visible = viewMode === "outside" && showFacadeToggle && showFacade;
     syncShadowCamera(s);
     dirty.current = true;
-  }, [showStructure, showFacade, showFacadeToggle, showShadows, night]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [showStructure, showFacade, showFacadeToggle, showShadows, night, viewMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useImperativeHandle(ref, () => ({
     captureSnapshot: async () => {
@@ -324,6 +391,54 @@ export const ModelViewer = forwardRef<ModelViewerHandle, ModelViewerProps>(funct
         )}
       </View>
 
+      {(interiorDesign || onViewModeChange) && (
+        <View style={st.controlsRow} accessibilityRole="tablist" accessibilityLabel="Outside or Inside view">
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityLabel="Outside exterior view"
+            accessibilityState={{ selected: viewMode === "outside" }}
+            onPress={() => setViewMode("outside")}
+            style={[st.pill, viewMode === "outside" && st.pillOn]}
+          >
+            <Text style={[st.pillText, viewMode === "outside" && st.pillTextOn]}>Outside</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityLabel="Inside interior view"
+            accessibilityState={{ selected: viewMode === "inside" }}
+            onPress={() => setViewMode("inside")}
+            style={[st.pill, viewMode === "inside" && st.facadeOn]}
+          >
+            <Text style={[st.pillText, viewMode === "inside" && st.pillTextOn]}>Inside</Text>
+          </Pressable>
+          {viewMode === "inside" && (geometry.floors?.length ?? 0) > 0 && (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: interiorFloorFilter === "all" }}
+                onPress={() => setInteriorFloorFilter("all")}
+                style={[st.pill, interiorFloorFilter === "all" && st.layerOn]}
+              >
+                <Text style={[st.pillText, interiorFloorFilter === "all" && st.pillTextOn]}>All Floors</Text>
+              </Pressable>
+              {geometry.floors.map((fl) => (
+                <Pressable
+                  key={`int-fl-${fl.index}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: interiorFloorFilter === fl.index }}
+                  onPress={() => setInteriorFloorFilter(fl.index)}
+                  style={[st.pill, interiorFloorFilter === fl.index && st.layerOn]}
+                >
+                  <Text style={[st.pillText, interiorFloorFilter === fl.index && st.pillTextOn]}>
+                    {fl.index === 0 ? "Ground" : `F${fl.index}`}
+                  </Text>
+                </Pressable>
+              ))}
+            </>
+          )}
+        </View>
+      )}
+
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.rowScroll}>
         {PRESETS.map((p) => (
           <Pressable key={p.v} accessibilityRole="button" accessibilityState={{ selected: preset === p.v }} onPress={() => snap(p.v)} style={[st.pill, preset === p.v && st.pillOn]}>
@@ -363,6 +478,54 @@ export const ModelViewer = forwardRef<ModelViewerHandle, ModelViewerProps>(funct
           <Text style={[st.pillText, showShadows && st.pillTextOn]}>Shadows</Text>
         </Pressable>
       </View>
+
+      {(interiorDesign || onViewModeChange) && (
+        <View style={st.controlsRow} accessibilityRole="tablist" accessibilityLabel="Outside or Inside view">
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityLabel="Outside exterior view"
+            accessibilityState={{ selected: viewMode === "outside" }}
+            onPress={() => setViewMode("outside")}
+            style={[st.pill, viewMode === "outside" && st.pillOn]}
+          >
+            <Text style={[st.pillText, viewMode === "outside" && st.pillTextOn]}>Outside</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityLabel="Inside interior view"
+            accessibilityState={{ selected: viewMode === "inside" }}
+            onPress={() => setViewMode("inside")}
+            style={[st.pill, viewMode === "inside" && st.facadeOn]}
+          >
+            <Text style={[st.pillText, viewMode === "inside" && st.pillTextOn]}>Inside</Text>
+          </Pressable>
+          {viewMode === "inside" && (geometry.floors?.length ?? 0) > 0 && (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: interiorFloorFilter === "all" }}
+                onPress={() => setInteriorFloorFilter("all")}
+                style={[st.pill, interiorFloorFilter === "all" && st.layerOn]}
+              >
+                <Text style={[st.pillText, interiorFloorFilter === "all" && st.pillTextOn]}>All Floors</Text>
+              </Pressable>
+              {geometry.floors.map((fl) => (
+                <Pressable
+                  key={`int-fl-${fl.index}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: interiorFloorFilter === fl.index }}
+                  onPress={() => setInteriorFloorFilter(fl.index)}
+                  style={[st.pill, interiorFloorFilter === fl.index && st.layerOn]}
+                >
+                  <Text style={[st.pillText, interiorFloorFilter === fl.index && st.pillTextOn]}>
+                    {fl.index === 0 ? "Ground" : `F${fl.index}`}
+                  </Text>
+                </Pressable>
+              ))}
+            </>
+          )}
+        </View>
+      )}
 
       {floorMeta.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.rowScroll}>

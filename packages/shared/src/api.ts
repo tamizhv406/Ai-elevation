@@ -4,7 +4,7 @@ import type { HomeScene } from "./home-scene";
 import type {
   ActivityItem, ApplyTemplateResponse, ApplyZoneRequest, Approval, AuthResponse, BuildingInput, Comment, CopilotParseRequest, CopilotParseResponse, CopilotRequest, CopilotResponse, Customer, DashboardData, DesignTemplate,
   DimensionUnit, Elevation, ElevationDesign, ElevationDetail, ElevationFeedbackResponse, ElevationVersion, FacadeAdvisorRequest, FacadeAdvisorResponse, GenerationJob, GeneratePreferences, InputKind,
-  Issue, Material, Message, MixDesignsRequest, MixDesignsResponse, Notification, Page, PhotoDetectionsPatchRequest, PhotoDetectionsPatchResponse, PhotorealRenderOut, PhotorealRenderRequest, Plan, Project, ProjectInput,
+  Issue, InteriorAiFurnishResponse, InteriorCatalog, InteriorDesign, InteriorElement, InteriorRoom, Material, Message, MixDesignsRequest, MixDesignsResponse, Notification, Page, PhotoDetectionsPatchRequest, PhotoDetectionsPatchResponse, PhotorealRenderOut, PhotorealRenderRequest, Plan, Project, ProjectInput,
   RecipeCatalogSummary, StructureGeometry, StructureSummary, StructureValidationReport, StructureVersion, StyleInfo, StyleTransferRequest, StyleTransferResponse, User, ZoneDefinition,
 } from "./types";
 
@@ -300,6 +300,25 @@ export class ApiClient {
     snapshotUrl: (versionId: string) => this.url(`/elevation-versions/${versionId}/snapshot`),
     conceptUrl: (versionId: string) => this.url(`/elevation-versions/${versionId}/concept`),
     conceptRender: (versionId: string) => this.post<GenerationJob>(`/elevation-versions/${versionId}/concept-render`),
+  };
+
+  interiors = {
+    catalog: () => this.get<InteriorCatalog>("/interiors/catalog"),
+    get: (projectId: string, structureVersionId?: string) =>
+      this.get<InteriorDesign>(`/projects/${projectId}/interior`, { structure_version_id: structureVersionId }),
+    save: (
+      projectId: string,
+      body: { structure_version_id?: string | null; rooms: InteriorRoom[]; elements: InteriorElement[] },
+    ) => this.put<InteriorDesign>(`/projects/${projectId}/interior`, body),
+    aiFurnish: (
+      projectId: string,
+      preset: "Warm Modern Indian" | "Chettinad Classic" | "Minimalist Studio" = "Warm Modern Indian",
+      structureVersionId?: string,
+    ) =>
+      this.post<InteriorAiFurnishResponse>(`/projects/${projectId}/interior/ai-furnish`, {
+        preset,
+        structure_version_id: structureVersionId,
+      }),
   };
 
   materials = {
