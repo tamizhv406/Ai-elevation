@@ -286,6 +286,17 @@ export default function ElevationScreen() {
 
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
           <Button small variant="secondary" title={e.is_favorite ? "♥ Favourite" : "♡ Favourite"} loading={busy === "fav"} onPress={() => act("fav", () => api.elevations.favorite(e.id))} />
+          <Button small variant={e.user_feedback === "like" ? "accent" : "secondary"} title="👍 Like" loading={busy === "like"} onPress={() => act("like", () => api.elevations.submitFeedback(e.id, "like"), "Preference saved")} />
+          <Button small variant={e.user_feedback === "dislike" ? "danger" : "secondary"} title="👎 Dislike" loading={busy === "dislike"} onPress={() => act("dislike", () => api.elevations.submitFeedback(e.id, "dislike"), "Preference saved")} />
+          {!isCustomer && (
+            <Button
+              small
+              variant="secondary"
+              title="Save as template"
+              loading={busy === "save_tpl"}
+              onPress={() => act("save_tpl", () => api.elevations.saveAsTemplate(e.id, `${e.name} Template`), "Saved to My templates")}
+            />
+          )}
           {!isCustomer && !e.shared && <Button small variant="accent" title="Share with customer" loading={busy === "share"} onPress={() => act("share", () => api.elevations.share(e.id), "Shared with the customer")} />}
           {!isCustomer && (e.status === "approved" || e.status === "rejected") && <Button small variant="secondary" title="Reopen" loading={busy === "reopen"} onPress={() => act("reopen", () => api.elevations.reopen(e.id))} />}
         </View>

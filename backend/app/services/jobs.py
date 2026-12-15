@@ -40,6 +40,7 @@ from app.services.analysis.photo import analyze_photo
 from app.services.elevation_engine import STYLES, design_fingerprint, generate_batch, verify_design
 from app.services.image_provider import ProviderError, ProviderUnavailable, build_prompt, render_concept
 from app.services.storage import LocalStorage, get_storage
+from app.services.templates_feedback import aggregate_user_feedback
 
 log = logging.getLogger("app.jobs")
 MAX_ATTEMPTS = 3
@@ -399,6 +400,7 @@ def _run_elevation_batch(db: Session, job: GenerationJob) -> dict:
     ).all()
     excluded = {design_fingerprint(design) for design in previous_designs}
     requested_count = int(p.get("count", 6))
+    user_feedback = aggregate_user_feedback(db, job.requested_by)
     designs = generate_batch(
         sv.geometry,
         p.get("styles") or ["modern"],
@@ -407,6 +409,7 @@ def _run_elevation_batch(db: Session, job: GenerationJob) -> dict:
         seed_base=int(p.get("seed_base", 0)),
         photo_hints=photo_hints,
         excluded_fingerprints=excluded,
+        feedback=user_feedback,
     )
     if not designs:
         raise ValueError("No new, structurally valid designs are available for this request. Change the style or preferences and try again.")

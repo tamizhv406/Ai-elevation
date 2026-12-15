@@ -22,9 +22,30 @@ from __future__ import annotations
 import json
 import random
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from app.schemas.geometry import ZONES, ElevationDesign, StructureGeometry
+
+_STYLE_PACKS_DIR = Path(__file__).resolve().parent.parent / "data" / "style_packs"
+
+WINDOW_STYLES: tuple[str, ...] = ("standard", "fins", "chajja", "louvers", "framed")
+PARAPET_STYLES: tuple[str, ...] = ("solid", "stepped", "louvered", "glass_railing")
+COLUMN_STYLES: tuple[str, ...] = ("clean", "pilaster", "stone_pier", "corner_wrap")
+ENTRANCE_STYLES: tuple[str, ...] = ("canopy", "portal", "arched", "pillar_lights")
+
+
+@lru_cache(maxsize=1)
+def load_style_packs() -> dict[str, dict[str, Any]]:
+    """Load data-driven JSON style packs named 'inspired by' regional/architectural traditions."""
+    packs: dict[str, dict[str, Any]] = {}
+    if _STYLE_PACKS_DIR.is_dir():
+        for path in sorted(_STYLE_PACKS_DIR.glob("*.json")):
+            with path.open("r", encoding="utf-8") as fh:
+                pack = json.load(fh)
+            packs[pack["id"]] = pack
+    return packs
 
 ARCHETYPES: list[dict[str, Any]] = [
     {
@@ -430,6 +451,33 @@ RECIPE_PALETTES: tuple[dict[str, str], ...] = (
     {"walls_primary": "paint_slate_blue", "walls_secondary": "stone_slate_stack", "accent": "metal_aluminium_brushed", "parapet": "paint_charcoal", "window_frames": "metal_ss_brushed"},
     {"walls_primary": "texture_lime_wash", "walls_secondary": "wood_teak_louvers_h", "accent": "tile_terracotta_jaali", "parapet": "paint_ochre", "window_frames": "wood_teak"},
     {"walls_primary": "paint_terracotta", "walls_secondary": "stone_jaisalmer_yellow", "accent": "paint_ivory", "parapet": "paint_terracotta", "window_frames": "wood_teak"},
+    {"walls_primary": "paint_warm_white", "walls_secondary": "cladding_wpc_teak_fluted", "accent": "wood_hpl_walnut", "parapet": "paint_warm_white", "window_frames": "metal_black_ms"},
+    {"walls_primary": "concrete_white_precast", "walls_secondary": "panel_fluted_warm_beige", "accent": "cladding_wpc_teak_fluted", "parapet": "concrete_white_precast", "window_frames": "metal_black_ms"},
+    {"walls_primary": "concrete_exposed", "walls_secondary": "cladding_charcoal_ribbed", "accent": "cladding_wpc_teak_fluted", "parapet": "paint_charcoal", "window_frames": "metal_black_ms"},
+    {"walls_primary": "paint_charcoal", "walls_secondary": "stone_kadappa_black", "accent": "metal_bronze_anodised", "parapet": "stone_kadappa_black", "window_frames": "metal_black_ms"},
+    {"walls_primary": "texture_weather_coat", "walls_secondary": "tile_athangudi_veranda", "accent": "wood_teak", "parapet": "stone_sandstone_beige", "window_frames": "wood_teak"},
+    {"walls_primary": "texture_rustic_plaster", "walls_secondary": "stone_cladding_ashlar", "accent": "roof_terracotta_mangalore_tile", "parapet": "stone_sandstone_beige", "window_frames": "wood_teak"},
+    {"walls_primary": "paint_warm_white", "walls_secondary": "cladding_acp_white", "accent": "wood_hpl_oak", "parapet": "paint_warm_white", "window_frames": "metal_upvc_white"},
+    {"walls_primary": "paint_ivory", "walls_secondary": "stone_kota_grey", "accent": "metal_ss_brushed", "parapet": "stone_kota_grey", "window_frames": "metal_black_ms"},
+)
+
+RECIPE_PALETTE_MOODS: tuple[str, ...] = (
+    "light",
+    "light",
+    "earthy",
+    "dark",
+    "warm",
+    "dark",
+    "warm",
+    "earthy",
+    "warm",
+    "light",
+    "dark",
+    "dark",
+    "warm",
+    "earthy",
+    "light",
+    "earthy",
 )
 
 
@@ -443,45 +491,123 @@ class DesignRecipe:
     balcony: str
     budget: str
     lighting_profile: int
+    window_style: str = "standard"
+    parapet_style: str = "solid"
+    column_style: str = "clean"
+    entrance_style: str = "canopy"
+    style_pack: str | None = None
+    colour_mood: str = "light"
 
 
-def _build_design_recipe_catalog(size: int = 512) -> tuple[DesignRecipe, ...]:
-    """Build a stable catalog from meaningful facade design dimensions."""
+def _catalog_reference_geometry() -> dict[str, Any]:
+    return {
+        "width": 10.5,
+        "depth": 12.0,
+        "plinth_height": 0.45,
+        "floors": [{"index": 0, "height": 3.0}, {"index": 1, "height": 3.0}],
+        "roof": {"type": "flat", "pitch_deg": 0, "overhang": 0.3, "parapet_height": 0.9},
+        "openings": [
+            {"id": "ref_d1", "facade": "front", "floor": 0, "type": "door", "x": 4.4, "width": 1.2, "sill": 0.0, "height": 2.1},
+            {"id": "ref_w1", "facade": "front", "floor": 0, "type": "window", "x": 1.2, "width": 1.5, "sill": 0.9, "height": 1.35},
+            {"id": "ref_w2", "facade": "front", "floor": 1, "type": "window", "x": 1.2, "width": 1.5, "sill": 0.9, "height": 1.35},
+            {"id": "ref_w3", "facade": "front", "floor": 1, "type": "window", "x": 7.2, "width": 1.6, "sill": 0.9, "height": 1.35},
+        ],
+        "balconies": [{"id": "ref_b1", "facade": "front", "floor": 1, "x": 4.0, "width": 2.4, "depth": 1.1}],
+        "porches": [],
+        "pillars": [],
+    }
+
+
+def _build_design_recipe_catalog(size: int = 2160) -> tuple[DesignRecipe, ...]:
+    """Build >= 2,000 visually unique, similarity-filtered recipes across modular facade dimensions."""
     styles = tuple(STYLES)
     archetype_count = len(ARCHETYPES)
     treatments = tuple(TREATMENT_ALIASES)
     balconies = ("glass", "metal", "solid", "jaali")
     budgets = ("budget", "standard", "premium", "luxury")
+    packs = load_style_packs()
+    style_to_packs: dict[str, list[str]] = {}
+    for pid, pdata in packs.items():
+        for st in pdata.get("styles", []):
+            style_to_packs.setdefault(st, []).append(pid)
+
+    ref_geom = _catalog_reference_geometry()
     recipes: list[DesignRecipe] = []
-    seen: set[tuple[Any, ...]] = set()
+    seen_keys: set[tuple[Any, ...]] = set()
+    seen_fingerprints: set[str] = set()
+    # Keep a sliding pool per style so exact + near-duplicate threshold checks remain O(1) fast at import
+    recent_by_style: dict[str, list[dict[str, Any]]] = {}
     ordinal = 0
-    while len(recipes) < size:
+    max_attempts = size * 18
+
+    while len(recipes) < size and ordinal < max_attempts:
         style_index = ordinal % len(styles)
-        archetype_index = (ordinal // len(styles)) % archetype_count
-        palette_index = (ordinal // (len(styles) * archetype_count)) % len(RECIPE_PALETTES)
-        treatment_index = (ordinal * 7 + ordinal // (len(styles) * archetype_count)) % len(treatments)
-        balcony_index = (ordinal * 5 + ordinal // 7) % len(balconies)
-        budget_index = (ordinal * 3 + ordinal // 11) % len(budgets)
+        style_name = styles[style_index]
+        q = ordinal // len(styles)
+        archetype_index = q % archetype_count
+        palette_index = (q // archetype_count + (ordinal * 3)) % len(RECIPE_PALETTES)
+        treatment_index = (ordinal * 7 + q // archetype_count) % len(treatments)
+        balcony_index = (ordinal * 5 + q // 7) % len(balconies)
+        budget_index = (ordinal * 3 + q // 11) % len(budgets)
         lighting_profile = (ordinal // 5) % 2
-        key = (style_index, archetype_index, palette_index, treatment_index, balcony_index, budget_index, lighting_profile)
+        win_index = (ordinal + q // 3) % len(WINDOW_STYLES)
+        par_index = (ordinal // 2 + q // 5) % len(PARAPET_STYLES)
+        col_index = (ordinal // 3 + q // 2) % len(COLUMN_STYLES)
+        ent_index = (ordinal // 4 + q // 7) % len(ENTRANCE_STYLES)
+
+        candidate_packs = style_to_packs.get(style_name, [])
+        pack_id = candidate_packs[(ordinal // len(styles)) % len(candidate_packs)] if candidate_packs and (ordinal % 3 != 0) else None
+
+        key = (
+            style_index,
+            archetype_index,
+            palette_index,
+            treatment_index,
+            balcony_index,
+            budget_index,
+            lighting_profile,
+            win_index,
+            par_index,
+            col_index,
+            ent_index,
+            pack_id,
+        )
         ordinal += 1
-        if key in seen:
+        if key in seen_keys:
             continue
-        seen.add(key)
-        recipes.append(DesignRecipe(
+        seen_keys.add(key)
+
+        candidate = DesignRecipe(
             id=f"recipe-{len(recipes) + 1:04d}",
-            style=styles[style_index],
+            style=style_name,
             archetype_index=archetype_index,
             palette_index=palette_index,
             treatment=treatments[treatment_index],
             balcony=balconies[balcony_index],
             budget=budgets[budget_index],
             lighting_profile=lighting_profile,
-        ))
+            window_style=WINDOW_STYLES[win_index],
+            parapet_style=PARAPET_STYLES[par_index],
+            column_style=COLUMN_STYLES[col_index],
+            entrance_style=ENTRANCE_STYLES[ent_index],
+            style_pack=pack_id,
+            colour_mood=RECIPE_PALETTE_MOODS[palette_index],
+        )
+        try:
+            rendered = generate_recipe(ref_geom, candidate)
+        except (ValueError, DesignViolation):
+            continue
+        fp = design_fingerprint(rendered)
+        if fp in seen_fingerprints:
+            continue
+        pool = recent_by_style.setdefault(style_name, [])
+        if any(design_similarity(prev, rendered) >= 0.92 for prev in pool[-24:]):
+            continue
+        seen_fingerprints.add(fp)
+        pool.append(rendered)
+        recipes.append(candidate)
     return tuple(recipes)
 
-
-DESIGN_RECIPE_CATALOG = _build_design_recipe_catalog()
 
 OPAQUE_TYPES = {
     "cladding_panel",
@@ -970,6 +1096,53 @@ def generate_design(
         variant="single" if explicit_minimal else str(archetype.get("canopy_variant", "single")),
     )
 
+    # Apply modular recipe parts cleanly within opening/structural clearances
+    existing_types = {el["type"] for el in b.elements}
+    win_style = prefs.get("window_style")
+    if win_style == "fins" and "vertical_fins" not in existing_types:
+        b.fins(accent if "wood" in accent or "metal" in accent else zones["window_frames"], rotation_deg=15, depth=0.36)
+    elif win_style == "chajja" and "sloped_chajja" not in existing_types:
+        b.sloped_chajja_rx(zones.get("roof", trim), depth=0.62)
+    elif win_style == "louvers" and "horizontal_louvers" not in existing_types:
+        b.louvers("wood_teak_louvers_h", variant="framed", depth=0.31)
+    elif win_style == "framed" and "frame_box" not in existing_types:
+        b.frames(trim, variant="portal", depth=0.44)
+
+    col_style = prefs.get("column_style")
+    if col_style == "pilaster" and "pilaster" not in existing_types:
+        b.pilasters(trim)
+    elif col_style == "stone_pier" and "feature_wall" not in existing_types:
+        b.feature_wall(zones["walls_secondary"], variant="ribbed", depth=0.34)
+    elif col_style == "corner_wrap" and "corner_pilaster" not in existing_types:
+        ch = b.top_h - g.plinth_height
+        for cx in (0.0, max(0.0, g.width - 0.36)):
+            b.add("corner_pilaster", "front", cx, 0.36, g.plinth_height, ch, trim, depth=0.21)
+
+    ent_style = prefs.get("entrance_style")
+    if ent_style == "portal" and "frame_box" not in existing_types:
+        b.portal_entry(trim, variant="portal", depth=0.66)
+    elif ent_style == "arched" and "arched_portal" not in existing_types:
+        b.arched_entry(trim, depth=0.42)
+    elif ent_style == "pillar_lights" and "gate_pillar_lamp" not in existing_types:
+        strips = free_strips(g, "front", g.plinth_height + 1.1, g.plinth_height + 2.1, margin=0.05, min_w=0.25)
+        for sa, sb in strips[:2]:
+            b.add("gate_pillar_lamp", "front", (sa + sb) / 2 - 0.11, 0.22, g.plinth_height + 1.45, 0.38, trim, depth=0.18)
+
+    par_style = prefs.get("parapet_style")
+    parapet_config_out: dict[str, Any] | None = None
+    if par_style in PARAPET_STYLES:
+        parapet_config_out = {
+            "style": par_style,
+            "height_m": 1.05 if par_style == "stepped" else g.roof.parapet_height,
+            "coping_cap": True,
+            "coping_material": trim,
+        }
+        if par_style == "glass_railing":
+            parapet_config_out["terrace_railing_style"] = "glass"
+            parapet_config_out["terrace_railing_material"] = zones.get("glass", "glass_clear")
+        if par_style in ("louvered", "stepped") and g.roof.type == "flat" and "parapet_decor" not in existing_types:
+            b.parapet_decor(accent, variant="louvered" if par_style == "louvered" else "stepped", height=0.64)
+
     balcony = prefs.get("balcony_treatment") or archetype.get("balcony") or spec["balcony"]
     if balcony not in ("glass", "metal", "solid", "jaali"):
         balcony = spec["balcony"]
@@ -1015,6 +1188,7 @@ def generate_design(
         "budget": budget,
         "rationale": f"{design_language} ({spec['label']}): {summary}{photo_note}".strip(),
         "structural_review_notes": list(dict.fromkeys(b.review_notes)),
+        **({"parapet_config": parapet_config_out} if parapet_config_out else {}),
     }
     ElevationDesign.model_validate(design)
     verify_design(design, geometry)
@@ -1022,11 +1196,38 @@ def generate_design(
 
 
 def recipe_catalog_summary() -> dict[str, Any]:
+    packs = load_style_packs()
     return {
         "total": len(DESIGN_RECIPE_CATALOG),
         "styles": len(STYLES),
-        "dimensions": ["style", "design language", "material palette", "facade treatment", "balcony", "budget", "lighting"],
+        "style_packs": [
+            {"id": p["id"], "name": p["name"], "description": p["description"]}
+            for p in packs.values()
+        ],
+        "dimensions": [
+            "style",
+            "style pack",
+            "design language",
+            "material palette",
+            "facade treatment",
+            "window style",
+            "parapet style",
+            "column style",
+            "entrance style",
+            "balcony",
+            "budget",
+            "lighting",
+        ],
     }
+
+
+def recipe_by_id(recipe_id: str | None) -> DesignRecipe | None:
+    if not recipe_id:
+        return None
+    for r in DESIGN_RECIPE_CATALOG:
+        if r.id == recipe_id:
+            return r
+    return None
 
 
 def generate_recipe(
@@ -1039,6 +1240,11 @@ def generate_recipe(
     """Render one catalog recipe against a building without changing confirmed geometry."""
     prefs = dict(preferences or {})
     palette = dict(RECIPE_PALETTES[recipe.palette_index])
+    if recipe.style_pack:
+        pack = load_style_packs().get(recipe.style_pack)
+        if pack and pack.get("palettes"):
+            pack_pals = pack["palettes"]
+            palette = {**palette, **pack_pals[recipe.palette_index % len(pack_pals)]}
     palette.update(prefs.get("materials") or {})
     lighting = {
         "facade_uplights": bool(recipe.lighting_profile),
@@ -1049,7 +1255,11 @@ def generate_recipe(
         "materials": palette,
         "facade_treatment": prefs.get("facade_treatment") or recipe.treatment,
         "balcony_treatment": prefs.get("balcony_treatment") or recipe.balcony,
-        "budget": prefs.get("budget") or recipe.budget,
+        "budget": prefs.get("budget") or prefs.get("budget_tier") or recipe.budget,
+        "window_style": prefs.get("window_style") or recipe.window_style,
+        "parapet_style": prefs.get("parapet_style") or recipe.parapet_style,
+        "column_style": prefs.get("column_style") or recipe.column_style,
+        "entrance_style": prefs.get("entrance_style") or recipe.entrance_style,
         "lighting": lighting,
     })
     design = generate_design(
@@ -1063,7 +1273,7 @@ def generate_recipe(
     design["recipe_id"] = recipe.id
     design["recipe_name"] = (
         f"{archetype['language']} · {recipe.treatment.replace('_', ' ').title()} · "
-        f"{RECIPE_PALETTES[recipe.palette_index]['walls_primary'].replace('_', ' ').title()}"
+        f"{palette['walls_primary'].replace('_', ' ').title()}"
     )
     ElevationDesign.model_validate(design)
     verify_design(design, geometry)
@@ -1112,6 +1322,105 @@ def design_similarity(a: dict, b: dict) -> float:
     return round(0.45 * elem_sim + 0.25 * mat_sim + 0.2 * proj_sim + 0.1 * balc_sim, 3)
 
 
+_BUDGET_TIERS = ("budget", "standard", "premium", "luxury")
+
+
+def _score_recipe(
+    recipe: DesignRecipe,
+    prefs: dict[str, Any] | None = None,
+    feedback: dict[str, Any] | None = None,
+) -> float:
+    """Score one DesignRecipe against user generation preferences and past feedback."""
+    score = 0.0
+    p = prefs or {}
+    req_budget = p.get("budget_tier") or p.get("budget")
+    if req_budget in _BUDGET_TIERS:
+        if recipe.budget == req_budget:
+            score += 35.0
+        elif abs(_BUDGET_TIERS.index(recipe.budget) - _BUDGET_TIERS.index(req_budget)) == 1:
+            score += 10.0
+
+    req_pack = p.get("style_pack")
+    if req_pack:
+        score += 45.0 if recipe.style_pack == req_pack else -10.0
+
+    req_mood = p.get("colour_mood")
+    if req_mood in ("light", "dark", "warm", "earthy"):
+        score += 30.0 if recipe.colour_mood == req_mood else 0.0
+
+    req_balcony_pref = p.get("balcony")
+    if req_balcony_pref == "yes":
+        score += 25.0 if recipe.balcony in ("glass", "jaali", "metal") else -15.0
+    elif req_balcony_pref == "no":
+        score += 25.0 if recipe.balcony == "solid" else -15.0
+    if p.get("balcony_treatment") == recipe.balcony:
+        score += 40.0
+
+    facing = str(p.get("facing") or "").lower().replace("-", "_").replace(" ", "_")
+    if facing in ("west", "south", "south_west", "sw", "w", "s"):
+        if recipe.window_style in ("fins", "louvers", "chajja"):
+            score += 20.0
+    elif facing in ("north", "east", "north_east", "ne", "n", "e"):
+        if recipe.window_style in ("standard", "framed") or recipe.colour_mood in ("light", "warm"):
+            score += 15.0
+
+    floors = p.get("floors")
+    if isinstance(floors, (int, float)):
+        if floors >= 3 and (recipe.column_style in ("pilaster", "stone_pier") or recipe.parapet_style in ("stepped", "louvered")):
+            score += 15.0
+        elif floors == 1 and (recipe.entrance_style in ("arched", "canopy") or recipe.window_style == "chajja"):
+            score += 15.0
+
+    if feedback:
+        attrs = {
+            "style": recipe.style,
+            "balcony": recipe.balcony,
+            "budget": recipe.budget,
+            "treatment": recipe.treatment,
+            "window_style": recipe.window_style,
+            "parapet_style": recipe.parapet_style,
+            "column_style": recipe.column_style,
+            "entrance_style": recipe.entrance_style,
+            "colour_mood": recipe.colour_mood,
+            "style_pack": recipe.style_pack or "none",
+        }
+        if "likes" in feedback or "dislikes" in feedback:
+            likes = feedback.get("likes") or {}
+            dislikes = feedback.get("dislikes") or {}
+            for ak, av in attrs.items():
+                score += float(likes.get(ak, {}).get(av, 0)) * 18.0
+                score -= float(dislikes.get(ak, {}).get(av, 0)) * 25.0
+        else:
+            for ak, av in attrs.items():
+                w = float(feedback.get(ak, {}).get(av, 0))
+                if w > 0:
+                    score += w * 18.0
+                elif w < 0:
+                    score += w * 25.0
+    return score
+
+
+def rank_recipes(
+    recipes: list[DesignRecipe] | tuple[DesignRecipe, ...],
+    prefs: dict[str, Any] | None = None,
+    feedback: dict[str, Any] | None = None,
+    *,
+    seed_base: int = 0,
+) -> list[DesignRecipe]:
+    """Order recipes highest match-score first, rotating tie-breakers deterministically."""
+    items = list(recipes)
+    if items:
+        rot = seed_base % len(items)
+        items = items[rot:] + items[:rot]
+    return [
+        rec
+        for _, _, rec in sorted(
+            ((-_score_recipe(r, prefs, feedback), idx, r) for idx, r in enumerate(items)),
+            key=lambda tup: (tup[0], tup[1]),
+        )
+    ]
+
+
 def generate_batch(
     geometry: dict,
     styles: list[str],
@@ -1120,17 +1429,16 @@ def generate_batch(
     seed_base: int = 0,
     photo_hints: list[dict] | None = None,
     excluded_fingerprints: set[str] | None = None,
+    feedback: dict[str, Any] | None = None,
 ) -> list[dict]:
-    """Generate a unique subset of the recipe catalog; never pad a shortfall with duplicates."""
+    """Generate a ranked, unique subset of the recipe catalog; never pad a shortfall with duplicates."""
     if not styles:
         styles = ["modern"]
     out: list[dict] = []
     seen = set(excluded_fingerprints or ())
     candidates = [recipe for recipe in DESIGN_RECIPE_CATALOG if recipe.style in styles]
-    if candidates:
-        start = seed_base % len(candidates)
-        candidates = candidates[start:] + candidates[:start]
-    for recipe in candidates:
+    ranked = rank_recipes(candidates, preferences, feedback, seed_base=seed_base)
+    for recipe in ranked:
         try:
             design = generate_recipe(geometry, recipe, preferences=preferences, photo_hints=photo_hints)
         except (ValueError, DesignViolation):
@@ -1189,3 +1497,6 @@ def verify_design(design: dict, geometry: dict, known_materials: set[str] | None
         unknown = used - known_materials
         if unknown:
             raise DesignViolation(f"Unknown material codes: {', '.join(sorted(unknown))}")
+
+
+DESIGN_RECIPE_CATALOG = _build_design_recipe_catalog()

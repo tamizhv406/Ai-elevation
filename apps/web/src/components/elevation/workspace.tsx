@@ -580,6 +580,9 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
   const [zoneScope, setZoneScope] = useState<"front" | "all">("front");
   const [zoneUndoVersionId, setZoneUndoVersionId] = useState<string | null>(null);
   const [mixOpen, setMixOpen] = useState(false);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [templateName, setTemplateName] = useState(() => `${e.name} Template`);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const [advisorFacing, setAdvisorFacing] = useState<FacingDirection>("East");
   const [advisorClimate, setAdvisorClimate] = useState<ClimateZone>("hot_humid");
   const [photorealOpen, setPhotorealOpen] = useState(false);
@@ -1711,6 +1714,11 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                 }}>Regenerate variant</Button>
               <Button size="sm" variant="secondary" className="w-full justify-start" icon={<Copy className="size-3.5" />} loading={busy === "dup"}
                 onClick={duplicateDesign}>Duplicate design</Button>
+              <Button size="sm" variant="secondary" className="w-full justify-start" icon={<Sparkles className="size-3.5" />}
+                onClick={() => {
+                  setTemplateName(`${e.name} Template`);
+                  setTemplateModalOpen(true);
+                }}>Save as my template</Button>
             </div>
           )}
 
@@ -3364,6 +3372,47 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
           void siblings.reload();
         }}
       />
+
+      <Modal
+        open={templateModalOpen}
+        onClose={() => !savingTemplate && setTemplateModalOpen(false)}
+        title="Save as my template"
+        description="Store materials, style choices, and proportional element placements to re-fit cleanly onto any future project plot."
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setTemplateModalOpen(false)} disabled={savingTemplate}>Cancel</Button>
+            <Button
+              variant="accent"
+              loading={savingTemplate}
+              disabled={templateName.trim().length < 2}
+              onClick={async () => {
+                setSavingTemplate(true);
+                try {
+                  const tpl = await api.elevations.saveAsTemplate(e.id, templateName.trim());
+                  toast.success(`Saved template “${tpl.name}”`);
+                  setTemplateModalOpen(false);
+                } catch (err) {
+                  toast.error(errorMessage(err));
+                } finally {
+                  setSavingTemplate(false);
+                }
+              }}
+            >
+              Save template
+            </Button>
+          </div>
+        }
+      >
+        <Field label="Template name" htmlFor="tpl_name">
+          <Input
+            id="tpl_name"
+            value={templateName}
+            onChange={(ev) => setTemplateName(ev.target.value)}
+            placeholder="e.g. Chettinad Villa Finishes"
+          />
+        </Field>
+      </Modal>
     </div>
   );
 }

@@ -747,6 +747,7 @@ export interface Elevation {
   shared: boolean;
   is_favorite: boolean;
   favorite_count: number;
+  user_feedback?: "like" | "dislike" | null;
   current_version: ElevationVersion | null;
   version_count: number;
   created_at: string;
@@ -784,15 +785,65 @@ export interface StyleInfo {
   balcony: BalconyStyle;
 }
 
+export type ColourMood = "light" | "dark" | "warm" | "earthy";
+export type StylePackId =
+  | "tamil_traditional_inspired"
+  | "modern_indian_minimal"
+  | "contemporary_box"
+  | "colonial_arch";
+
+export interface StylePackInfo {
+  id: StylePackId | string;
+  name: string;
+  description: string;
+}
+
+export interface RecipeCatalogSummary {
+  total: number;
+  styles: number;
+  style_packs?: StylePackInfo[];
+  dimensions: string[];
+}
+
 export interface GeneratePreferences {
   palette?: Record<string, string>;
   materials?: Partial<Record<Zone, string>>;
   facade_zones?: Partial<Record<Facade, Partial<Record<Zone, string>>>>;
   budget?: Budget;
+  budget_tier?: Budget;
+  floors?: number;
+  facing?: FacingDirection;
+  colour_mood?: ColourMood;
+  balcony?: "yes" | "no" | "any";
+  style_pack?: StylePackId;
   balcony_treatment?: BalconyStyle;
   facade_treatment?: string;
   lighting?: Partial<Lighting>;
   notes?: string;
+}
+
+export interface ElevationFeedbackResponse {
+  id: string;
+  elevation_id: string;
+  recipe_id?: string | null;
+  value: "like" | "dislike";
+  created_at: string;
+}
+
+export interface DesignTemplate {
+  id: string;
+  owner_id: string;
+  name: string;
+  recipe_params: Record<string, unknown>;
+  zone_choices: Record<string, unknown>;
+  custom_elements: Record<string, unknown>[];
+  created_at: string;
+}
+
+export interface ApplyTemplateResponse {
+  elevation: Elevation;
+  version: ElevationVersion;
+  dropped: DroppedElementItem[];
 }
 
 export interface Material {

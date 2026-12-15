@@ -1,0 +1,41 @@
+{
+  "id": "tamil_traditional_inspired",
+  "name": "Inspired by Tamil Traditional Homes",
+  "description": "Inspired by classic South Indian courtyard homes with pillared verandas, sloped terracotta chajja lines, and perforated jaali screens.",
+  "styles": ["traditional_indian", "modern_traditional", "tropical"],
+  "colour_moods": ["warm", "earthy"],
+  "balcony_styles": ["jaali", "solid"],
+  "parapet_styles": ["solid", "stepped"],
+  "column_styles": ["pilaster", "stone_pier"],
+  "window_styles": ["chajja", "louvers"],
+  "entrance_styles": ["arched", "pillar_lights"],
+  "palettes": [
+    {
+      "walls_primary": "texture_weather_coat",
+      "walls_secondary": "tile_athangudi_veranda",
+      "accent": "wood_teak",
+      "parapet": "stone_sandstone_beige",
+      "window_frames": "wood_teak",
+      "plinth": "stone_flame_granite",
+      "roof": "roof_terracotta_mangalore_tile"
+    },
+    {
+      "walls_primary": "paint_ivory",
+      "walls_secondary": "stone_jaisalmer_yellow",
+      "accent": "tile_terracotta_jaali",
+      "parapet": "paint_ochre",
+      "window_frames": "wood_teak",
+      "plinth": "stone_flame_granite",
+      "roof": "roof_clay_mangalore"
+    },
+    {
+      "walls_primary": "texture_lime_wash",
+      "walls_secondary": "stone_sandstone_beige",
+      "accent": "wood_teak_louvers_h",
+      "parapet": "stone_sandstone_beige",
+      "window_frames": "wood_teak",
+      "plinth": "stone_kota_grey",
+      "roof": "roof_terracotta_mangalore_tile"
+    }
+  ]
+}

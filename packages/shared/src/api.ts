@@ -2,10 +2,10 @@
 // and the mobile app (bearer tokens with automatic refresh).
 import type { HomeScene } from "./home-scene";
 import type {
-  ActivityItem, ApplyZoneRequest, Approval, AuthResponse, BuildingInput, Comment, CopilotRequest, CopilotResponse, Customer, DashboardData,
-  DimensionUnit, Elevation, ElevationDesign, ElevationDetail, ElevationVersion, FacadeAdvisorRequest, FacadeAdvisorResponse, GenerationJob, GeneratePreferences, InputKind,
+  ActivityItem, ApplyTemplateResponse, ApplyZoneRequest, Approval, AuthResponse, BuildingInput, Comment, CopilotRequest, CopilotResponse, Customer, DashboardData, DesignTemplate,
+  DimensionUnit, Elevation, ElevationDesign, ElevationDetail, ElevationFeedbackResponse, ElevationVersion, FacadeAdvisorRequest, FacadeAdvisorResponse, GenerationJob, GeneratePreferences, InputKind,
   Issue, Material, Message, MixDesignsRequest, MixDesignsResponse, Notification, Page, PhotoDetectionsPatchRequest, PhotoDetectionsPatchResponse, PhotorealRenderOut, PhotorealRenderRequest, Plan, Project, ProjectInput,
-  StructureGeometry, StructureSummary, StructureValidationReport, StructureVersion, StyleInfo, StyleTransferRequest, StyleTransferResponse, User, ZoneDefinition,
+  RecipeCatalogSummary, StructureGeometry, StructureSummary, StructureValidationReport, StructureVersion, StyleInfo, StyleTransferRequest, StyleTransferResponse, User, ZoneDefinition,
 } from "./types";
 
 export class ApiError extends Error {
@@ -248,12 +248,20 @@ export class ApiClient {
 
   // ---------------------------------------------------------------- elevations
   elevations = {
-    recipeCatalog: () => this.get<{ total: number; styles: number; dimensions: string[] }>("/elevations/recipe-catalog"),
+    recipeCatalog: () => this.get<RecipeCatalogSummary>("/elevations/recipe-catalog"),
+    getRecipeCatalog: () => this.get<RecipeCatalogSummary>("/elevations/recipe-catalog"),
     styles: () => this.get<StyleInfo[]>("/elevations/styles"),
     aiStatus: () => this.get<{ available: boolean; provider: string | null; reason?: string }>("/elevations/ai-status"),
     getZoneOptions: () => this.get<ZoneDefinition[]>("/elevations/zone-options"),
     applyZone: (id: string, body: ApplyZoneRequest) => this.post<ElevationVersion>(`/elevations/${id}/apply-zone`, body),
     mixDesigns: (body: MixDesignsRequest) => this.post<MixDesignsResponse>("/elevations/mix", body),
+    submitFeedback: (id: string, value: "like" | "dislike") =>
+      this.post<ElevationFeedbackResponse>(`/elevations/${id}/feedback`, { value }),
+    saveAsTemplate: (id: string, name: string) =>
+      this.post<DesignTemplate>(`/elevations/${id}/save-as-template`, { name }),
+    listTemplates: () => this.get<DesignTemplate[]>("/templates"),
+    applyTemplate: (projectId: string, templateId: string) =>
+      this.post<ApplyTemplateResponse>(`/projects/${projectId}/apply-template/${templateId}`),
     generate: (projectId: string, b: { styles: string[]; count: number; preferences: GeneratePreferences; structure_version_id?: string; allow_preliminary?: boolean }) =>
       this.post<GenerationJob>(`/projects/${projectId}/elevations/generate`, b),
     list: (projectId: string, q?: Query) => this.get<Elevation[]>(`/projects/${projectId}/elevations`, q),

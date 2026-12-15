@@ -418,6 +418,20 @@ class GeneratePreferences(BaseModel):
     materials: dict[str, str] | None = None
     facade_zones: dict[str, dict[str, str]] | None = None
     budget: Literal["budget", "standard", "premium", "luxury"] | None = None
+    budget_tier: Literal["budget", "standard", "premium", "luxury"] | None = None
+    floors: int | None = Field(default=None, ge=1, le=20)
+    facing: Literal[
+        "North", "South", "East", "West", "North-East", "South-East", "South-West", "North-West",
+        "north", "south", "east", "west", "north_east", "south_east", "south_west", "north_west",
+    ] | None = None
+    colour_mood: Literal["light", "dark", "warm", "earthy"] | None = None
+    balcony: Literal["yes", "no", "any"] | None = None
+    style_pack: Literal[
+        "tamil_traditional_inspired",
+        "modern_indian_minimal",
+        "contemporary_box",
+        "colonial_arch",
+    ] | None = None
     balcony_treatment: Literal["glass", "metal", "solid", "jaali"] | None = None
     facade_treatment: Literal[
         "fins", "louvers", "jaali", "cladding", "frames", "minimal",
@@ -426,6 +440,12 @@ class GeneratePreferences(BaseModel):
     ] | None = None
     lighting: dict[str, Any] | None = None
     notes: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _sync_budget_and_balcony(self):
+        if not self.budget and self.budget_tier:
+            self.budget = self.budget_tier
+        return self
 
 
 class GenerateIn(BaseModel):
@@ -461,6 +481,7 @@ class ElevationOut(ORM):
     shared: bool = False
     is_favorite: bool = False
     favorite_count: int = 0
+    user_feedback: Literal["like", "dislike"] | None = None
     current_version: ElevationVersionOut | None = None
     version_count: int = 0
     created_at: datetime
@@ -656,6 +677,39 @@ class DroppedElementOut(BaseModel):
 
 
 class MixDesignsOut(BaseModel):
+    version: ElevationVersionOut
+    dropped: list[DroppedElementOut] = []
+
+
+class ElevationFeedbackIn(BaseModel):
+    value: Literal["like", "dislike"]
+
+
+class ElevationFeedbackOut(ORM):
+    id: str
+    elevation_id: str
+    recipe_id: str | None = None
+    value: Literal["like", "dislike"]
+    created_at: datetime
+
+
+class SaveTemplateIn(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    clean_text = field_validator("name")(lambda cls, v: _clean(v))
+
+
+class DesignTemplateOut(ORM):
+    id: str
+    owner_id: str
+    name: str
+    recipe_params: dict[str, Any]
+    zone_choices: dict[str, Any]
+    custom_elements: list[dict[str, Any]]
+    created_at: datetime
+
+
+class ApplyTemplateOut(BaseModel):
+    elevation: ElevationOut
     version: ElevationVersionOut
     dropped: list[DroppedElementOut] = []
 

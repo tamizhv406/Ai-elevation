@@ -25,7 +25,7 @@ upload ─▶ validate ─▶ store privately ─▶ enqueue structure_analysis 
                                               ▼
                     CONFIRMED structure version (immutable)
                                               ▼
-     elevation_batch job: elevation_engine.generate_batch(13 styles × variants, 512 recipes)
+     elevation_batch job: elevation_engine.generate_batch(13 styles × 4 packs, 2,160 recipes, rank_recipes)
                                               ▼
            verify_design (no opaque element over an opening, inside facades)
                                               ▼
@@ -69,9 +69,17 @@ upload ─▶ validate ─▶ store privately ─▶ enqueue structure_analysis 
 The core generator is **deterministic and rule-based**, not a generative neural network, and is geometry-aware by construction:
 
 1. **Opening & structural clearance:** Computes confirmed openings, porches, and pillars per facade/floor and extracts `free_strips` between/around openings.
-2. **Styles & archetypes:** **13 architectural styles** (`modern`, `contemporary`, `minimalist`, `luxury`, `traditional_indian`, `neo_classical`, `industrial`, `tropical`, `scandinavian`, `premium_duplex`, `modern_traditional`, `budget_friendly`, `premium_villa`), 6 named architectural design-language `ARCHETYPES`, and **50 materials in 10 categories** (`services/catalog.py`).
-3. **Recipe library:** **512 canonical recipes** combining style, composition language, material palette across 11 zones (`walls_primary`, `walls_secondary`, `accent`, `plinth`, `parapet`, `window_frames`, `glass`, `railing`, `roof`, `door`, `trim`), per-facade overrides (`facade_zones`), facade treatments across **21 `ElementType`s** (22 symbol cards in the studio picker), balcony styles, budget tiers (`budget | standard | premium | luxury`), and lighting.
-4. **Verification & diversity:** `verify_design` checks every generated and user-saved version (bounds, valid materials, and no opaque element over confirmed openings). `design_fingerprint` and `design_similarity` prevent duplicate or near-identical options within a project. The web editor runs `checkDesign` and `checkElementClearance` client-side in real time.
+2. **Styles & archetypes:** **13 architectural styles** (`modern`, `contemporary`, `minimalist`, `luxury`, `traditional_indian`, `neo_classical`, `industrial`, `tropical`, `scandinavian`, `premium_duplex`, `modern_traditional`, `budget_friendly`, `premium_villa`), 4 JSON style packs (`tamil_traditional_inspired`, `modern_indian_minimal`, `contemporary_box`, `colonial_arch`), 6 named architectural design-language `ARCHETYPES`, and **58 materials in 10 categories** (`services/catalog.py`).
+3. **Recipe library:** **2,160 canonical recipes** combining style, style pack, colour mood (`light | dark | warm | earthy`), modular `window_style` (`standard | fins | chajja | louvers | framed`), `parapet_style` (`solid | stepped | louvered | glass_railing`), `column_style` (`clean | pilaster | stone_pier | corner_wrap`), `entrance_style` (`canopy | portal | arched | pillar_lights`), material palette across 11 zones, per-facade overrides (`facade_zones`), facade treatments across **28 `ElementType`s** (29 symbol cards in the studio picker), balcony styles, budget tiers (`budget | standard | premium | luxury`), and lighting.
+4. **Preference ranking & feedback (`rank_recipes`):** Candidates for requested styles are ranked using deterministic additive preference & `design_feedback` scoring before diversity filtering:
+   - `budget_tier`: exact match **+35**, adjacent tier **+10**
+   - `style_pack`: match **+45** (non-match **−10** when specified)
+   - `colour_mood`: match **+30**
+   - `balcony`: `"yes"` gives **+25** for open balconies (`glass`/`jaali`/`metal`) and **−15** for `solid`; `"no"` reverses that preference; exact `balcony_treatment` match adds **+40**
+   - `facing`: West/South/South-West adds **+20** for sun-shading `window_style` (`fins`, `louvers`, `chajja`); North/East/North-East adds **+15** for light moods or clean/framed glazing
+   - `floors`: `>= 3` boosts tall column/parapet treatments (**+15**); `1` boosts arched/canopy/chajja scale (**+15**)
+   - **Like/Dislike history (`design_feedback`):** For each attribute (`style`, `balcony`, `budget`, `treatment`, `window_style`, `parapet_style`, `column_style`, `entrance_style`, `colour_mood`, `style_pack`), every prior `like` adds **+18** and every prior `dislike` subtracts **25**.
+5. **Verification & diversity:** `verify_design` checks every generated and user-saved version (bounds, valid materials, and no opaque element over confirmed openings). `design_fingerprint` and `design_similarity` prevent duplicate or near-identical options within a project. The web editor runs `checkDesign` and `checkElementClearance` client-side in real time.
 
 ## 5. Offline AI Studio tools (`ai_copilot.py`, `style_transfer.py`, `facade_advisor.py`)
 

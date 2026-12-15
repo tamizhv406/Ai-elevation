@@ -90,6 +90,17 @@ describe("mobile parity routes and viewer smoke checks", () => {
     assert.match(workbench, /3D preview/);
     assert.match(elevScreen, /FacadeEditWorkbench/);
     assert.match(elevScreen, /onZoneApplied/);
+    assert.match(elevScreen, /saveAsTemplate/);
+    assert.match(elevScreen, /submitFeedback/);
     assert.match(elevScreen, /!isCustomer && <Chip label="Edit"/);
+  });
+
+  it("wires mobile gallery filter chips, Like/Dislike buttons, and My templates list/apply", () => {
+    const projectScreen = readRel("src/app/project/[id].tsx");
+    assert.match(projectScreen, /MOBILE_FILTERS/);
+    assert.match(projectScreen, /submitFeedback/);
+    assert.match(projectScreen, /listTemplates/);
+    assert.match(projectScreen, /applyTemplate/);
+    assert.match(projectScreen, /My templates/);
   });
 });

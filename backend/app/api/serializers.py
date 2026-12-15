@@ -13,6 +13,7 @@ from app.models import (
     BuildingStructure,
     Comment,
     Customer,
+    DesignFeedback,
     Elevation,
     ElevationVersion,
     Favorite,
@@ -154,16 +155,20 @@ def elevations_out(db: Session, elevations: Sequence[Elevation], viewer: User) -
         if sv_status == "confirmed" and pid not in latest_confirmed:
             latest_confirmed[pid] = sv_id
 
-    fav_ids = set(
-        db.scalars(
-            select(Favorite.elevation_id).where(Favorite.user_id == viewer.id, Favorite.elevation_id.in_(eids))
-        ).all()
-    )
-    fav_counts = dict(
+    fav_ids: set[str] = set()
+    fav_counts: dict[str, int] = defaultdict(int)
+    for feid, fuid in db.execute(
+        select(Favorite.elevation_id, Favorite.user_id).where(Favorite.elevation_id.in_(eids))
+    ).all():
+        fav_counts[feid] += 1
+        if fuid == viewer.id:
+            fav_ids.add(feid)
+    feedback_by_elev = dict(
         db.execute(
-            select(Favorite.elevation_id, func.count())
-            .where(Favorite.elevation_id.in_(eids))
-            .group_by(Favorite.elevation_id)
+            select(DesignFeedback.elevation_id, DesignFeedback.value).where(
+                DesignFeedback.user_id == viewer.id,
+                DesignFeedback.elevation_id.in_(eids),
+            )
         ).all()
     )
     ver_counts = dict(
@@ -194,6 +199,8 @@ def elevations_out(db: Session, elevations: Sequence[Elevation], viewer: User) -
         )
         out.is_favorite = e.id in fav_ids
         out.favorite_count = fav_counts.get(e.id, 0)
+        fb = feedback_by_elev.get(e.id)
+        out.user_feedback = fb if fb in ("like", "dislike") else None
         out.version_count = ver_counts.get(e.id, 0)
         cv = versions_by_id.get(e.current_version_id) if e.current_version_id else None
         if cv:

@@ -590,3 +590,24 @@ class IssueReport(IdMixin, TimestampMixin, Base):
     admin_note: Mapped[str | None] = mapped_column(Text)
 
     reporter: Mapped[User] = relationship(lazy="joined")
+
+
+class DesignFeedback(IdMixin, Base):
+    __tablename__ = "design_feedback"
+    __table_args__ = (UniqueConstraint("user_id", "elevation_id", name="uq_design_feedback_user_elevation"),)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=False)
+    elevation_id: Mapped[str] = mapped_column(ForeignKey("elevations.id", ondelete="CASCADE"), index=True, nullable=False)
+    recipe_id: Mapped[str | None] = mapped_column(String(40))
+    value: Mapped[str] = mapped_column(String(16), nullable=False)  # like | dislike
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
+
+
+class DesignTemplate(IdMixin, Base):
+    __tablename__ = "design_templates"
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    recipe_params: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    zone_choices: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    custom_elements: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)

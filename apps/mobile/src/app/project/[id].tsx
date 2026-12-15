@@ -4,6 +4,7 @@ import {
   neutralDesign,
   slugStyle,
   type Budget,
+  type DesignTemplate,
   type Elevation,
   type Material,
   type StyleInfo,
@@ -30,22 +31,47 @@ const BUDGETS: { key: Budget; label: string }[] = [
   { key: "luxury", label: "Luxury" },
 ];
 
-function DesignCard({ e, headers }: { e: Elevation; headers: Record<string, string> | null }) {
+type MobileFilterKey = "all" | "budget" | "standard" | "premium" | "luxury" | "glass" | "jaali";
+const MOBILE_FILTERS: { key: MobileFilterKey; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "budget", label: "Budget" },
+  { key: "standard", label: "Standard" },
+  { key: "premium", label: "Premium" },
+  { key: "luxury", label: "Luxury" },
+  { key: "glass", label: "Glass balcony" },
+  { key: "jaali", label: "Jaali" },
+];
+
+function DesignCard({
+  e,
+  headers,
+  onFeedback,
+}: {
+  e: Elevation;
+  headers: Record<string, string> | null;
+  onFeedback: (id: string, value: "like" | "dislike") => void;
+}) {
   const v = e.current_version;
   return (
-    <Link href={{ pathname: "/elevation/[id]", params: { id: e.id } }} asChild>
-      <Pressable style={[s.card, { padding: 0, overflow: "hidden" }]}>
-        {v?.has_snapshot && headers ? (
-          <Image source={{ uri: api.elevations.snapshotUrl(v.id), headers }} style={{ width: "100%", aspectRatio: 4 / 3, backgroundColor: colors.mist }} resizeMode="cover" accessibilityLabel={`Preview of ${e.name}`} />
-        ) : (
-          <View style={{ aspectRatio: 4 / 3, backgroundColor: colors.beige100, alignItems: "center", justifyContent: "center" }}><Muted>Open to view in 3D</Muted></View>
-        )}
-        <View style={{ padding: 14 }}>
-          <View style={[s.row, { justifyContent: "space-between" }]}><Text style={{ fontWeight: "600", fontSize: 15, color: colors.charcoal, flex: 1 }} numberOfLines={1}>{e.name}</Text><ElevationStatusBadge status={e.status} /></View>
-          <Muted>{slugStyle(e.style)} · version {v?.version_number ?? 1}{e.is_favorite ? " · ♥ favourite" : ""}</Muted>
-        </View>
-      </Pressable>
-    </Link>
+    <View style={[s.card, { padding: 0, overflow: "hidden" }]}>
+      <Link href={{ pathname: "/elevation/[id]", params: { id: e.id } }} asChild>
+        <Pressable>
+          {v?.has_snapshot && headers ? (
+            <Image source={{ uri: api.elevations.snapshotUrl(v.id), headers }} style={{ width: "100%", aspectRatio: 4 / 3, backgroundColor: colors.mist }} resizeMode="cover" accessibilityLabel={`Preview of ${e.name}`} />
+          ) : (
+            <View style={{ aspectRatio: 4 / 3, backgroundColor: colors.beige100, alignItems: "center", justifyContent: "center" }}><Muted>Open to view in 3D</Muted></View>
+          )}
+          <View style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8 }}>
+            <View style={[s.row, { justifyContent: "space-between" }]}><Text style={{ fontWeight: "600", fontSize: 15, color: colors.charcoal, flex: 1 }} numberOfLines={1}>{e.name}</Text><ElevationStatusBadge status={e.status} /></View>
+            <Muted>{slugStyle(e.style)} · version {v?.version_number ?? 1}{e.is_favorite ? " · ♥ favourite" : ""}</Muted>
+          </View>
+        </Pressable>
+      </Link>
+      <View style={[s.row, { gap: 8, paddingHorizontal: 14, paddingBottom: 12, paddingTop: 4 }]}>
+        <Chip label={e.user_feedback === "like" ? "👍 Liked" : "👍 Like"} selected={e.user_feedback === "like"} onPress={() => onFeedback(e.id, "like")} />
+        <Chip label={e.user_feedback === "dislike" ? "👎 Disliked" : "👎 Dislike"} selected={e.user_feedback === "dislike"} onPress={() => onFeedback(e.id, "dislike")} />
+      </View>
+    </View>
   );
 }
 
@@ -62,23 +88,25 @@ export default function ProjectScreen() {
   const [genCount, setGenCount] = useState(3);
   const [genBudget, setGenBudget] = useState<Budget>("standard");
   const [genNotes, setGenNotes] = useState("");
+  const [activeFilter, setActiveFilter] = useState<MobileFilterKey>("all");
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
 
   const data = useFocusData(async () => {
-    const [project, elevations, structure, inputs, materials, styles] = await Promise.all([
+    const [project, elevations, structure, inputs, materials, styles, templates] = await Promise.all([
       api.projects.get(id),
       api.elevations.list(id),
       api.structures.get(id).catch(() => null),
       isDesigner ? api.uploads.list(id) : Promise.resolve([]),
       materialCache ? Promise.resolve(materialCache) : api.materials.list().catch(() => []),
       isDesigner ? (styleCache ? Promise.resolve(styleCache) : api.elevations.styles().catch(() => [])) : Promise.resolve([]),
+      isDesigner ? api.elevations.listTemplates().catch(() => [] as DesignTemplate[]) : Promise.resolve([] as DesignTemplate[]),
     ]);
     if (materials.length) materialCache = materials;
     if (styles.length) styleCache = styles;
     const structureHomeScene = structure?.latest_confirmed_id
       ? await api.structures.homeScene(structure.latest_confirmed_id).catch(() => null)
       : null;
-    return { project, elevations, structure, inputs, materials, styles, structureHomeScene };
+    return { project, elevations, structure, inputs, materials, styles, templates, structureHomeScene };
   }, [id]);
 
   const jobStream = useJobStream({
@@ -98,11 +126,45 @@ export default function ProjectScreen() {
 
   if (data.loading && !data.data) return <Loading />;
   if (data.error || !data.data) return <ErrorView error={data.error} onRetry={data.reload} />;
-  const { project: p, elevations, structure, inputs, materials, styles, structureHomeScene } = data.data;
+  const { project: p, elevations, structure, inputs, materials, styles, templates, structureHomeScene } = data.data;
   const confirmed = structure?.current?.status === "confirmed" ? structure.current.geometry : null;
   const draftStructure = structure?.current && structure.current.status !== "confirmed" ? structure.current : null;
   const canGenerate = Boolean(confirmed || structure?.current?.geometry?.has_3d_model);
   const previewInput = inputs.find((x) => x.id === previewModelId && x.kind === "model3d") ?? null;
+
+  const filteredElevations = elevations
+    .filter((e) => {
+      if (activeFilter === "all") return true;
+      const d = e.current_version?.design;
+      if (activeFilter === "glass" || activeFilter === "jaali") return d?.balcony_style === activeFilter;
+      return d?.budget === activeFilter;
+    })
+    .sort((a, b) => {
+      const scoreA = (a.user_feedback === "like" ? 2 : a.user_feedback === "dislike" ? -2 : 0) + (a.is_favorite ? 1 : 0);
+      const scoreB = (b.user_feedback === "like" ? 2 : b.user_feedback === "dislike" ? -2 : 0) + (b.is_favorite ? 1 : 0);
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return b.created_at.localeCompare(a.created_at);
+    });
+
+  async function applyTemplateMobile(tpl: DesignTemplate) {
+    setBusy(`tpl:${tpl.id}`);
+    try {
+      const res = await api.elevations.applyTemplate(p.id, tpl.id);
+      await data.reload();
+      if (res.dropped.length > 0) {
+        Alert.alert(
+          "Template applied",
+          `Created “${res.elevation.name}”. ${res.dropped.length} colliding element(s) were safely omitted on this plot.`,
+        );
+      } else {
+        Alert.alert("Template applied", `Created “${res.elevation.name}” fitted to this project.`);
+      }
+    } catch (e) {
+      Alert.alert("Could not apply template", errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function act(key: string, fn: () => Promise<unknown>) {
     setBusy(key);
@@ -299,15 +361,62 @@ export default function ProjectScreen() {
         </Card>
       )}
 
-      {elevations.length === 0 ? (
+      {elevations.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+          <View style={{ flexDirection: "row" }}>
+            {MOBILE_FILTERS.map((f) => (
+              <Chip key={f.key} label={f.label} selected={activeFilter === f.key} onPress={() => setActiveFilter(f.key)} />
+            ))}
+          </View>
+        </ScrollView>
+      )}
+
+      {filteredElevations.length === 0 ? (
         <Notice>
           {isDesigner
             ? canGenerate
-              ? "No designs yet. Tap Generate concepts above to create elevation options."
+              ? elevations.length > 0
+                ? "No designs match this filter chip."
+                : "No designs yet. Tap Generate concepts above to create elevation options."
               : "No designs yet. Review & confirm the building structure above before generating concepts."
             : "Your designer hasn't shared any design options yet."}
         </Notice>
-      ) : elevations.map((e) => <DesignCard key={e.id} e={e} headers={headers} />)}
+      ) : (
+        filteredElevations.map((e) => (
+          <DesignCard
+            key={e.id}
+            e={e}
+            headers={headers}
+            onFeedback={(eid, val) => void act(`fb:${eid}`, () => api.elevations.submitFeedback(eid, val))}
+          />
+        ))
+      )}
+
+      {isDesigner && (
+        <Card>
+          <H style={{ marginBottom: 6 }}>My templates ({templates.length})</H>
+          {templates.length === 0 ? (
+            <Muted>Save any elevation as a template from its 3D screen to apply it across projects.</Muted>
+          ) : (
+            templates.slice(0, 6).map((tpl) => (
+              <View key={tpl.id} style={[s.row, { justifyContent: "space-between", paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line }]}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Text style={{ fontWeight: "600", color: colors.charcoal }} numberOfLines={1}>{tpl.name}</Text>
+                  <Muted style={{ fontSize: 12 }}>{tpl.custom_elements.length} element(s)</Muted>
+                </View>
+                <Button
+                  small
+                  variant="secondary"
+                  title="Apply"
+                  disabled={!canGenerate}
+                  loading={busy === `tpl:${tpl.id}`}
+                  onPress={() => void applyTemplateMobile(tpl)}
+                />
+              </View>
+            ))
+          )}
+        </Card>
+      )}
       <Muted style={{ textAlign: "center", marginTop: 8 }}>Concept designs for visualisation — not construction documents.</Muted>
     </ScrollView>
   );

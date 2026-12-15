@@ -1,0 +1,41 @@
+{
+  "id": "contemporary_box",
+  "name": "Inspired by Contemporary Box Architecture",
+  "description": "Inspired by bold cantilevered urban homes featuring charcoal ribbed piers, fluted timber soffits, and sky-deck parapets.",
+  "styles": ["contemporary", "premium_duplex", "industrial", "luxury", "premium_villa"],
+  "colour_moods": ["dark", "light"],
+  "balcony_styles": ["glass", "jaali"],
+  "parapet_styles": ["louvered", "stepped", "glass_railing"],
+  "column_styles": ["stone_pier", "corner_wrap"],
+  "window_styles": ["louvers", "fins"],
+  "entrance_styles": ["portal", "canopy"],
+  "palettes": [
+    {
+      "walls_primary": "paint_warm_white",
+      "walls_secondary": "cladding_charcoal_ribbed",
+      "accent": "cladding_wpc_teak_fluted",
+      "parapet": "paint_charcoal",
+      "window_frames": "metal_black_ms",
+      "plinth": "stone_kadappa_black",
+      "roof": "roof_slate_grey"
+    },
+    {
+      "walls_primary": "concrete_exposed",
+      "walls_secondary": "panel_fluted_charcoal",
+      "accent": "metal_corten",
+      "parapet": "metal_black_ms",
+      "window_frames": "metal_black_ms",
+      "plinth": "stone_granite_black",
+      "roof": "roof_metal_standing_seam"
+    },
+    {
+      "walls_primary": "paint_cool_grey",
+      "walls_secondary": "cladding_acp_charcoal",
+      "accent": "wood_walnut_louvers",
+      "parapet": "paint_charcoal",
+      "window_frames": "metal_black_ms",
+      "plinth": "stone_kadappa_black",
+      "roof": "roof_slate_grey"
+    }
+  ]
+}

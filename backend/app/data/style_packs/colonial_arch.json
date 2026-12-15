@@ -1,0 +1,41 @@
+{
+  "id": "colonial_arch",
+  "name": "Inspired by Colonial Veranda & Arch",
+  "description": "Inspired by timeless arched veranda facades with symmetrical pilasters, pastel masonry plaster, and tall stone trim.",
+  "styles": ["neo_classical", "traditional_indian", "modern_traditional", "budget_friendly"],
+  "colour_moods": ["light", "warm"],
+  "balcony_styles": ["metal", "solid"],
+  "parapet_styles": ["solid", "stepped"],
+  "column_styles": ["pilaster", "corner_wrap"],
+  "window_styles": ["chajja", "standard"],
+  "entrance_styles": ["arched", "pillar_lights"],
+  "palettes": [
+    {
+      "walls_primary": "paint_ivory",
+      "walls_secondary": "stone_travertine",
+      "accent": "stone_italian_marble",
+      "parapet": "stone_travertine",
+      "window_frames": "wood_walnut",
+      "plinth": "stone_cladding_ashlar",
+      "roof": "roof_slate_grey"
+    },
+    {
+      "walls_primary": "paint_warm_white",
+      "walls_secondary": "stone_cladding_ashlar",
+      "accent": "metal_bronze_anodised",
+      "parapet": "paint_warm_white",
+      "window_frames": "metal_black_ms",
+      "plinth": "stone_kota_grey",
+      "roof": "roof_clay_mangalore"
+    },
+    {
+      "walls_primary": "paint_sand",
+      "walls_secondary": "paint_ivory",
+      "accent": "stone_sandstone_beige",
+      "parapet": "stone_sandstone_beige",
+      "window_frames": "wood_teak",
+      "plinth": "stone_sandstone_beige",
+      "roof": "roof_clay_mangalore"
+    }
+  ]
+}

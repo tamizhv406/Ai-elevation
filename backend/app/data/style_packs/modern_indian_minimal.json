@@ -1,0 +1,41 @@
+{
+  "id": "modern_indian_minimal",
+  "name": "Inspired by Modern Indian Minimalist",
+  "description": "Inspired by serene Indian villas pairing warm white plaster, fluted teak louvers, and dark matte steel accents.",
+  "styles": ["modern", "minimalist", "scandinavian"],
+  "colour_moods": ["light", "warm"],
+  "balcony_styles": ["glass", "metal"],
+  "parapet_styles": ["solid", "glass_railing"],
+  "column_styles": ["clean", "pilaster"],
+  "window_styles": ["fins", "standard"],
+  "entrance_styles": ["canopy", "portal"],
+  "palettes": [
+    {
+      "walls_primary": "paint_warm_white",
+      "walls_secondary": "cladding_wpc_teak_fluted",
+      "accent": "wood_hpl_walnut",
+      "parapet": "paint_warm_white",
+      "window_frames": "metal_black_ms",
+      "plinth": "stone_flame_granite",
+      "roof": "roof_slate_grey"
+    },
+    {
+      "walls_primary": "concrete_white_precast",
+      "walls_secondary": "panel_fluted_warm_beige",
+      "accent": "cladding_wpc_teak_fluted",
+      "parapet": "concrete_white_precast",
+      "window_frames": "metal_black_ms",
+      "plinth": "stone_kota_grey",
+      "roof": "roof_metal_standing_seam"
+    },
+    {
+      "walls_primary": "paint_ivory",
+      "walls_secondary": "paint_warm_white",
+      "accent": "wood_teak",
+      "parapet": "paint_ivory",
+      "window_frames": "metal_aluminium_brushed",
+      "plinth": "stone_kota_grey",
+      "roof": "roof_slate_grey"
+    }
+  ]
+}

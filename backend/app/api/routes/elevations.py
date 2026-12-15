@@ -18,6 +18,8 @@ from app.models import (
     BuildingStructure,
     Comment,
     DesignChange,
+    DesignFeedback,
+    DesignTemplate,
     Elevation,
     ElevationVersion,
     Favorite,
@@ -26,9 +28,13 @@ from app.models import (
     User,
 )
 from app.schemas.api import (
+    ApplyTemplateOut,
     ApplyZoneIn,
     CopilotRequest,
     CopilotResponse,
+    DesignTemplateOut,
+    ElevationFeedbackIn,
+    ElevationFeedbackOut,
     ElevationOut,
     ElevationPatch,
     ElevationSaveIn,
@@ -42,6 +48,7 @@ from app.schemas.api import (
     MixDesignsOut,
     PhotorealRenderOut,
     PhotorealRenderRequest,
+    SaveTemplateIn,
     StyleTransferRequest,
     StyleTransferResponse,
     ZoneDefinitionOut,
@@ -69,6 +76,7 @@ from app.services.photoreal_renderer import (
 )
 from app.services.storage import get_storage
 from app.services.style_transfer import StyleImageValidationError, run_style_transfer
+from app.services.templates_feedback import apply_template_to_structure, extract_template_payload
 from app.services.usage import check_generation_quota
 from app.services.zones import apply_zone_option, find_zone_option, get_zone_catalog, mix_design_zones
 
@@ -756,4 +764,157 @@ def elevation_schedule(elevation_id: str, user: User = Depends(get_current_user)
         "zones": zones,
         "facade_zones": design.get("facade_zones") or {},
         "elements": elements,
+    }
+
+
+@router.post("/elevations/{elevation_id}/feedback", response_model=ElevationFeedbackOut)
+def submit_feedback(
+    elevation_id: str,
+    body: ElevationFeedbackIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Record or update a like/dislike vote on an elevation so future recommendations adapt."""
+    e, project = load_elevation(db, elevation_id, user)
+    recipe_id = None
+    if e.current_version and isinstance(e.current_version.design, dict):
+        recipe_id = e.current_version.design.get("recipe_id")
+
+    existing = db.scalar(
+        select(DesignFeedback).where(
+            DesignFeedback.user_id == user.id,
+            DesignFeedback.elevation_id == e.id,
+        )
+    )
+    if existing:
+        existing.value = body.value
+        existing.recipe_id = recipe_id or existing.recipe_id
+        existing.created_at = utcnow()
+        row = existing
+    else:
+        row = DesignFeedback(
+            user_id=user.id,
+            project_id=project.id,
+            elevation_id=e.id,
+            recipe_id=recipe_id,
+            value=body.value,
+        )
+        db.add(row)
+    db.flush()
+    log_activity(
+        db,
+        user.id,
+        "elevation.feedback",
+        "elevation",
+        e.id,
+        project_id=project.id,
+        details={"value": body.value, "recipe_id": row.recipe_id},
+    )
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@router.post("/elevations/{elevation_id}/save-as-template", response_model=DesignTemplateOut, status_code=201)
+def save_as_template(
+    elevation_id: str,
+    body: SaveTemplateIn,
+    user: User = Depends(require_designer),
+    db: Session = Depends(get_db),
+):
+    """Save an elevation design as a plot-independent personal template."""
+    e, project = load_elevation(db, elevation_id, user, edit=True)
+    if not e.current_version:
+        raise bad_request("Elevation has no saved design version", code="missing_design_version")
+    sv = db.get(StructureVersion, e.structure_version_id)
+    payload = extract_template_payload(e.current_version.design, sv.geometry, body.name)
+    tpl = DesignTemplate(
+        owner_id=user.id,
+        name=payload["name"],
+        recipe_params=payload["recipe_params"],
+        zone_choices=payload["zone_choices"],
+        custom_elements=payload["custom_elements"],
+    )
+    db.add(tpl)
+    db.flush()
+    log_activity(db, user.id, "template.saved", "design_template", tpl.id, project_id=project.id, details={"name": tpl.name})
+    db.commit()
+    db.refresh(tpl)
+    return tpl
+
+
+@router.get("/templates", response_model=list[DesignTemplateOut])
+def list_templates(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Return ONLY the authenticated user's personal design templates."""
+    return list(
+        db.scalars(
+            select(DesignTemplate)
+            .where(DesignTemplate.owner_id == user.id)
+            .order_by(DesignTemplate.created_at.desc())
+        ).all()
+    )
+
+
+@router.post("/projects/{project_id}/apply-template/{template_id}", response_model=ApplyTemplateOut, status_code=201)
+def apply_template(
+    project_id: str,
+    template_id: str,
+    user: User = Depends(require_designer),
+    db: Session = Depends(get_db),
+):
+    """Re-fit a personal template cleanly onto a target project's structure as a new elevation."""
+    project = load_project(db, project_id, user, edit=True)
+    tpl = db.get(DesignTemplate, template_id)
+    if not tpl or tpl.owner_id != user.id:
+        raise not_found("Design template")
+    st = db.scalar(select(BuildingStructure).where(BuildingStructure.project_id == project.id))
+    sv = latest_confirmed(db, st) or (st.current_version if st and (st.current_version and (st.current_version.geometry or {}).get("has_3d_model")) else None)
+    if not sv:
+        raise AppError(
+            409,
+            "structure_not_confirmed",
+            "Build or confirm the target project's building structure before applying a template.",
+        )
+
+    known = set(db.scalars(select(Material.code).where(Material.is_active.is_(True))).all())
+    try:
+        design_dict, dropped = apply_template_to_structure(tpl, sv.geometry, known_materials=known)
+    except DesignViolation as ex:
+        raise bad_request(str(ex), code="structure_violation") from ex
+
+    e_new = Elevation(
+        project_id=project.id,
+        structure_version_id=sv.id,
+        name=f"{tpl.name} — Re-fitted"[:180],
+        style=design_dict["style"],
+        created_by=user.id,
+    )
+    db.add(e_new)
+    db.flush()
+    v_new = ElevationVersion(
+        elevation_id=e_new.id,
+        version_number=1,
+        design=design_dict,
+        change_summary=f"Applied template “{tpl.name}”",
+        created_by=user.id,
+    )
+    db.add(v_new)
+    db.flush()
+    e_new.current_version_id = v_new.id
+    if project.status in ("draft", "structure_review"):
+        project.status = "designing"
+    log_activity(
+        db,
+        user.id,
+        "template.applied",
+        "elevation",
+        e_new.id,
+        project_id=project.id,
+        details={"template_id": tpl.id, "dropped_count": len(dropped)},
+    )
+    db.commit()
+    return {
+        "elevation": elevation_out(db, e_new, user),
+        "version": version_out(v_new),
+        "dropped": dropped,
     }

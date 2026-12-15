@@ -12,3 +12,6 @@
 - Added the backend `zones` registry (`ground_floor`, `entrance`, `windows`, `balcony`, `parapet`, `roof`, `columns`), 28 curated Indian options in `zone_options.json`, and `GET /elevations/zone-options`, `POST /elevations/{id}/apply-zone`, and `POST /elevations/mix` endpoints enforcing immutable versioning and collision reporting.
 - Built the Web `Customize` tab (zone chips, option carousel, live 3D preview, Apply/Undo) and `Mix with another design` modal with Before/After comparison and dropped-element warnings.
 - Added the mobile `Customize` zone bottom sheet in `FacadeEditWorkbench` for designers (`apps/mobile`).
+- Expanded the elevation recipe catalog to 2,160 unique verified recipes across 4 JSON style packs and added modular `window_style`, `parapet_style`, `column_style`, and `entrance_style` dimensions with `rank_recipes` scoring.
+- Added `design_feedback` and `design_templates` tables via a new Alembic migration along with `POST /elevations/{id}/feedback`, `POST /elevations/{id}/save-as-template`, `GET /templates`, and cross-size `POST /projects/{pid}/apply-template/{tid}`.
+- Wired preference filters, `Best match` sorting, Like/Dislike voting, and `Save as my template` / `My templates` into both Web (`gallery.tsx`, `workspace.tsx`) and Mobile (`project/[id].tsx`, `elevation/[id].tsx`).
