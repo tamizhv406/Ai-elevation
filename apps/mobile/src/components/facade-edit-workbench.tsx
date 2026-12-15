@@ -2,18 +2,23 @@ import {
   SYMBOL_CATEGORIES,
   SYMBOL_SPECS,
   minElementBounds,
+  type CustomizeZoneId,
   type DesignElement,
   type ElevationDesign,
+  type ElevationVersion,
   type Facade,
   type Material,
   type StructureGeometry,
   type SymbolCategory,
+  type ZoneDefinition,
+  type ZoneOption,
 } from "@aes/shared";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { FacadeEditor2D } from "@/components/facade-editor-2d";
 import { FacadeElementSheet, triggerLightHapticSafely } from "@/components/facade-element-sheet";
-import { Card, Muted } from "@/components/ui";
+import { Badge, Card, Muted } from "@/components/ui";
+import { api, errorMessage } from "@/lib/api";
 import {
   changeVariant,
   clampToFacade,
@@ -30,6 +35,7 @@ import { colors, radius } from "@/lib/theme";
 registerSharedSymbolCatalog(SYMBOL_SPECS, minElementBounds);
 
 export function FacadeEditWorkbench({
+  elevationId,
   geometry,
   materials,
   history,
@@ -38,7 +44,9 @@ export function FacadeEditWorkbench({
   onHistoryChange,
   onSave,
   onPreview3D,
+  onZoneApplied,
 }: {
+  elevationId?: string;
   geometry: StructureGeometry;
   materials: Material[];
   history: HistoryState<ElevationDesign>;
@@ -47,14 +55,58 @@ export function FacadeEditWorkbench({
   onHistoryChange: (next: HistoryState<ElevationDesign>) => void;
   onSave: () => void;
   onPreview3D: () => void;
+  onZoneApplied?: (version: ElevationVersion) => void | Promise<void>;
 }) {
   const [activeFacade, setActiveFacade] = useState<Facade>("front");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [zoneDefs, setZoneDefs] = useState<ZoneDefinition[]>([]);
+  const [zonesLoading, setZonesLoading] = useState(false);
+  const [activeZoneId, setActiveZoneId] = useState<CustomizeZoneId>("balcony");
+  const [applyingOptionId, setApplyingOptionId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<SymbolCategory>("All");
   const [errorReason, setErrorReason] = useState<string | null>(null);
   const [flashIllegalId, setFlashIllegalId] = useState<string | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  async function openCustomizeSheet() {
+    setCustomizeOpen(true);
+    if (zoneDefs.length > 0 || zonesLoading) return;
+    setZonesLoading(true);
+    try {
+      const list = await api.elevations.getZoneOptions();
+      setZoneDefs(list);
+      if (list.length > 0 && !list.some((z) => z.id === activeZoneId)) {
+        setActiveZoneId(list[0].id);
+      }
+    } catch (err) {
+      Alert.alert("Could not load zone presets", errorMessage(err));
+    } finally {
+      setZonesLoading(false);
+    }
+  }
+
+  async function handleApplyZoneOption(opt: ZoneOption) {
+    if (!elevationId || applyingOptionId) return;
+    setApplyingOptionId(opt.id);
+    try {
+      const saved = await api.elevations.applyZone(elevationId, {
+        zone: activeZoneId,
+        option_id: opt.id,
+        facade: activeFacade === "front" ? "front" : "all",
+      });
+      triggerLightHapticSafely();
+      setCustomizeOpen(false);
+      if (onZoneApplied) {
+        await onZoneApplied(saved);
+      }
+    } catch (err) {
+      Alert.alert("Could not apply zone option", errorMessage(err));
+    } finally {
+      setApplyingOptionId(null);
+    }
+  }
 
   useEffect(() => {
     return () => {
@@ -209,8 +261,27 @@ export function FacadeEditWorkbench({
           flashIllegalId={flashIllegalId}
         />
 
-        {/* Floating + Add button cleanly docked at bottom-right of canvas card */}
-        <View style={{ alignItems: "flex-end", marginTop: 4 }}>
+        {/* Customize + Floating + Add buttons docked cleanly at bottom-right of canvas card */}
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+          {Boolean(elevationId) && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Customize elevation zones"
+              onPress={() => void openCustomizeSheet()}
+              style={{
+                minHeight: 46,
+                paddingHorizontal: 16,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: colors.bronze,
+                backgroundColor: colors.beige100,
+                justifyContent: "center",
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ fontSize: 16, fontWeight: "700", color: colors.charcoal }}>Customize</Text>
+            </Pressable>
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Add facade element"
@@ -325,6 +396,114 @@ export function FacadeEditWorkbench({
               </View>
             ))}
           </ScrollView>
+        </View>
+      </Modal>
+
+      {/* Customize Zones Bottom Sheet Modal */}
+      <Modal visible={customizeOpen} transparent animationType="slide" onRequestClose={() => setCustomizeOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" }}>
+          <View
+            style={{
+              maxHeight: "78%",
+              backgroundColor: colors.warm,
+              borderTopLeftRadius: 20,
+              borderTopRightRadius: 20,
+              padding: 16,
+              borderTopWidth: 1,
+              borderColor: colors.line,
+            }}
+          >
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <Text style={{ fontSize: 18, fontWeight: "700", color: colors.charcoal }}>Customize Zones</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close zone customizer"
+                onPress={() => setCustomizeOpen(false)}
+                style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: "center" }}
+              >
+                <Text style={{ fontSize: 16, fontWeight: "700", color: colors.bronze }}>Close</Text>
+              </Pressable>
+            </View>
+
+            {zonesLoading ? (
+              <View style={{ paddingVertical: 24, alignItems: "center" }}>
+                <ActivityIndicator color={colors.bronze} />
+                <Muted style={{ marginTop: 8 }}>Loading architectural presets…</Muted>
+              </View>
+            ) : (
+              <>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50, marginBottom: 10 }}>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {zoneDefs.map((z) => {
+                      const active = z.id === activeZoneId;
+                      return (
+                        <Pressable
+                          key={z.id}
+                          accessibilityRole="button"
+                          onPress={() => setActiveZoneId(z.id)}
+                          style={[
+                            topBtn,
+                            {
+                              backgroundColor: active ? colors.charcoal : colors.white,
+                              borderColor: active ? colors.charcoal : colors.line,
+                            },
+                          ]}
+                        >
+                          <Text style={[topBtnTxt, { color: active ? colors.white : colors.charcoal }]}>{z.label}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+
+                <ScrollView>
+                  {(zoneDefs.find((z) => z.id === activeZoneId)?.options ?? []).map((opt) => {
+                    const busy = applyingOptionId === opt.id;
+                    const tierLabel = opt.budget_tier === "low" ? "Budget" : opt.budget_tier === "medium" ? "Standard" : "Signature";
+                    return (
+                      <Pressable
+                        key={opt.id}
+                        accessibilityRole="button"
+                        disabled={Boolean(applyingOptionId)}
+                        onPress={() => void handleApplyZoneOption(opt)}
+                        style={{
+                          minHeight: 62,
+                          padding: 12,
+                          marginBottom: 8,
+                          borderRadius: radius.md,
+                          borderWidth: 1,
+                          borderColor: colors.line,
+                          backgroundColor: colors.white,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 12,
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: 14,
+                            backgroundColor: opt.preview_swatch,
+                            borderWidth: 1,
+                            borderColor: colors.line,
+                          }}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                            <Text style={{ fontSize: 16, fontWeight: "600", color: colors.charcoal }}>{opt.label}</Text>
+                            <Badge label={tierLabel} tone={opt.budget_tier === "low" ? "success" : "bronze"} />
+                          </View>
+                          <Muted style={{ fontSize: 13, marginTop: 2 }}>{opt.description}</Muted>
+                        </View>
+                        {busy && <ActivityIndicator color={colors.bronze} />}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </>
+            )}
+          </View>
         </View>
       </Modal>
     </View>

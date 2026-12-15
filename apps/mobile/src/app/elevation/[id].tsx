@@ -316,6 +316,7 @@ export default function ElevationScreen() {
 
         {tab === "edit" && !isCustomer && (
           <FacadeEditWorkbench
+            elevationId={e.id}
             geometry={detail.structure.geometry}
             materials={materials}
             history={effEditHistory}
@@ -328,6 +329,12 @@ export default function ElevationScreen() {
             onSave={() => void saveMobileFacadeEdits()}
             onPreview3D={() => {
               scrollRef.current?.scrollTo({ y: 0, animated: true });
+            }}
+            onZoneApplied={async () => {
+              setEditHistory(null);
+              setEditSyncedVersionId(null);
+              await data.reload();
+              Alert.alert("Zone updated", "Saved a new elevation version with your customized zone.");
             }}
           />
         )}

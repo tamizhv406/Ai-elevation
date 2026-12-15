@@ -84,8 +84,12 @@ describe("mobile parity routes and viewer smoke checks", () => {
     assert.match(sheet, /Duplicate/);
     assert.match(workbench, /SYMBOL_CATEGORIES/);
     assert.match(workbench, /\+ Add/);
+    assert.match(workbench, /Customize Zones/);
+    assert.match(workbench, /getZoneOptions/);
+    assert.match(workbench, /applyZone/);
     assert.match(workbench, /3D preview/);
     assert.match(elevScreen, /FacadeEditWorkbench/);
+    assert.match(elevScreen, /onZoneApplied/);
     assert.match(elevScreen, /!isCustomer && <Chip label="Edit"/);
   });
 });

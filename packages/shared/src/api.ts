@@ -2,10 +2,10 @@
 // and the mobile app (bearer tokens with automatic refresh).
 import type { HomeScene } from "./home-scene";
 import type {
-  ActivityItem, Approval, AuthResponse, BuildingInput, Comment, CopilotRequest, CopilotResponse, Customer, DashboardData,
+  ActivityItem, ApplyZoneRequest, Approval, AuthResponse, BuildingInput, Comment, CopilotRequest, CopilotResponse, Customer, DashboardData,
   DimensionUnit, Elevation, ElevationDesign, ElevationDetail, ElevationVersion, FacadeAdvisorRequest, FacadeAdvisorResponse, GenerationJob, GeneratePreferences, InputKind,
-  Issue, Material, Message, Notification, Page, PhotoDetectionsPatchRequest, PhotoDetectionsPatchResponse, PhotorealRenderOut, PhotorealRenderRequest, Plan, Project, ProjectInput,
-  StructureGeometry, StructureSummary, StructureValidationReport, StructureVersion, StyleInfo, StyleTransferRequest, StyleTransferResponse, User,
+  Issue, Material, Message, MixDesignsRequest, MixDesignsResponse, Notification, Page, PhotoDetectionsPatchRequest, PhotoDetectionsPatchResponse, PhotorealRenderOut, PhotorealRenderRequest, Plan, Project, ProjectInput,
+  StructureGeometry, StructureSummary, StructureValidationReport, StructureVersion, StyleInfo, StyleTransferRequest, StyleTransferResponse, User, ZoneDefinition,
 } from "./types";
 
 export class ApiError extends Error {
@@ -251,6 +251,9 @@ export class ApiClient {
     recipeCatalog: () => this.get<{ total: number; styles: number; dimensions: string[] }>("/elevations/recipe-catalog"),
     styles: () => this.get<StyleInfo[]>("/elevations/styles"),
     aiStatus: () => this.get<{ available: boolean; provider: string | null; reason?: string }>("/elevations/ai-status"),
+    getZoneOptions: () => this.get<ZoneDefinition[]>("/elevations/zone-options"),
+    applyZone: (id: string, body: ApplyZoneRequest) => this.post<ElevationVersion>(`/elevations/${id}/apply-zone`, body),
+    mixDesigns: (body: MixDesignsRequest) => this.post<MixDesignsResponse>("/elevations/mix", body),
     generate: (projectId: string, b: { styles: string[]; count: number; preferences: GeneratePreferences; structure_version_id?: string; allow_preliminary?: boolean }) =>
       this.post<GenerationJob>(`/projects/${projectId}/elevations/generate`, b),
     list: (projectId: string, q?: Query) => this.get<Elevation[]>(`/projects/${projectId}/elevations`, q),

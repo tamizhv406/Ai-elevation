@@ -916,3 +916,54 @@ export interface Issue {
 export interface ApiErrorBody {
   error: { code: string; message: string; details: Record<string, unknown> };
 }
+
+export type CustomizeZoneId =
+  | "ground_floor"
+  | "entrance"
+  | "windows"
+  | "balcony"
+  | "parapet"
+  | "roof"
+  | "columns";
+
+export interface ZoneOption {
+  id: string;
+  label: string;
+  description: string;
+  budget_tier: "low" | "medium" | "high";
+  preview_symbol: string;
+  preview_swatch: string;
+}
+
+export interface ZoneDefinition {
+  id: CustomizeZoneId;
+  label: string;
+  description: string;
+  band_rule: string;
+  design_zones: string[];
+  controlled_types: string[];
+  options: ZoneOption[];
+}
+
+export interface ApplyZoneRequest {
+  zone: CustomizeZoneId;
+  option_id: string;
+  facade?: "front" | "all";
+}
+
+export interface MixDesignsRequest {
+  base_id: string;
+  donor_id: string;
+  zones: CustomizeZoneId[];
+  facade?: "front" | "all";
+}
+
+export interface DroppedElementItem {
+  reason: string;
+  element: DesignElement | Record<string, unknown>;
+}
+
+export interface MixDesignsResponse {
+  version: ElevationVersion;
+  dropped: DroppedElementItem[];
+}

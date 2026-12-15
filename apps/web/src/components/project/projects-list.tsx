@@ -38,7 +38,7 @@ export function ProjectsList({ exteriorStudio = false }: { exteriorStudio?: bool
         title={studio ? "Exterior design studio" : customer ? "My projects" : "Projects"}
         description={studio
           ? "Create structure-aware facade concepts from your building plans, photos or 3D model."
-          : data ? `${data.total} project${data.total === 1 ? "" : "s"}` : undefined}
+          : data ? `${data.total} project${data.total === 1 ? "" : "s"}` : "\u00A0"}
         actions={!customer && <ButtonLink href="/projects/new" variant="accent" icon={<Plus className="size-4" />}>{studio ? "New exterior project" : "New project"}</ButtonLink>} />
       {studio && (
         <>

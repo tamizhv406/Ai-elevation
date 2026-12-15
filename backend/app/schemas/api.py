@@ -618,6 +618,48 @@ class FacadeAdvisorResponse(BaseModel):
     recommendations: list[AdvisorRecommendation] = []
 
 
+class ZoneOptionOut(BaseModel):
+    id: str
+    label: str
+    description: str
+    budget_tier: Literal["low", "medium", "high"]
+    preview_symbol: str
+    preview_swatch: str
+
+
+class ZoneDefinitionOut(BaseModel):
+    id: str
+    label: str
+    description: str
+    band_rule: str
+    design_zones: list[str]
+    controlled_types: list[str]
+    options: list[ZoneOptionOut]
+
+
+class ApplyZoneIn(BaseModel):
+    zone: Literal["ground_floor", "entrance", "windows", "balcony", "parapet", "roof", "columns"]
+    option_id: str = Field(min_length=2, max_length=80)
+    facade: Literal["front", "all"] = "front"
+
+
+class MixDesignsIn(BaseModel):
+    base_id: str = Field(min_length=2, max_length=80)
+    donor_id: str = Field(min_length=2, max_length=80)
+    zones: list[Literal["ground_floor", "entrance", "windows", "balcony", "parapet", "roof", "columns"]] = Field(min_length=1)
+    facade: Literal["front", "all"] = "front"
+
+
+class DroppedElementOut(BaseModel):
+    reason: str
+    element: dict[str, Any]
+
+
+class MixDesignsOut(BaseModel):
+    version: ElevationVersionOut
+    dropped: list[DroppedElementOut] = []
+
+
 # ------------------------------------------------------------------ comments / notifications / jobs
 class CommentIn(BaseModel):
     body: str = Field(min_length=1, max_length=5000)

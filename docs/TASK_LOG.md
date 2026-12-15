@@ -9,3 +9,6 @@
 - Built pure mobile facade editing and 50-step undo/redo helpers (`facade-edit.ts`, `history.ts`) with Node unit tests verifying bounds, window collision rejection, and 5 cm/10 cm snapping.
 - Added the `react-native-svg` 2D facade editor with 44 pt touch targets and 1x–3x pinch/pan plus the `FacadeElementSheet` arrow/resize/variant controls and illegal-move alerts.
 - Wired the designer-only `Edit` tab, grouped 29-symbol `+ Add` picker, `Save` version, and `3D preview` into `apps/mobile/src/app/elevation/[id].tsx`.
+- Added the backend `zones` registry (`ground_floor`, `entrance`, `windows`, `balcony`, `parapet`, `roof`, `columns`), 28 curated Indian options in `zone_options.json`, and `GET /elevations/zone-options`, `POST /elevations/{id}/apply-zone`, and `POST /elevations/mix` endpoints enforcing immutable versioning and collision reporting.
+- Built the Web `Customize` tab (zone chips, option carousel, live 3D preview, Apply/Undo) and `Mix with another design` modal with Before/After comparison and dropped-element warnings.
+- Added the mobile `Customize` zone bottom sheet in `FacadeEditWorkbench` for designers (`apps/mobile`).

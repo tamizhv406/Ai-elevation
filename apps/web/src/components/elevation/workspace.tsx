@@ -14,7 +14,7 @@ import {
 import {
   AlignCenter, Box, Camera, Check, CheckCircle2, ChevronDown, Compass, Copy, Download, Eye, EyeOff, Grid3x3, Heart,
   History, Home, ImageDown, Layers, Loader2, Lock, Maximize2, MessageSquare, Minimize2, Moon, Palette, Plus, Redo2, RefreshCw,
-  RotateCcw, RotateCw, Save, ShieldCheck, Sparkles, Sun, Trash2, Undo2, Unlock, X,
+  RotateCcw, RotateCw, Save, ShieldCheck, Sparkles, Sun, Trash2, Undo2, Unlock, Wand2, X,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -42,15 +42,17 @@ import { useAsync, useRafThrottled } from "@/lib/hooks";
 import { cn, downloadBlob, downloadUrl, errorMessage } from "@/lib/utils";
 import { CommentThread } from "./comments";
 import { CopilotBar } from "./copilot-bar";
+import { CustomizeZonePanel } from "./customize-zone-panel";
 import { DecisionDialog, type DecisionKind } from "./decision";
 import { FacadeAdvisorPanel } from "./facade-advisor";
 import { renderFacade2DSnapshotDataUrl } from "./facade-preview-2d";
+import { MixDesignModal } from "./mix-design-modal";
 import { PhotorealStudioModal } from "./photoreal-studio";
 import { SimpleModePanel, type SimpleMakeoverPreset } from "./simple-mode-panel";
 import { StyleTransferModal } from "./style-transfer-panel";
 import { ArchitecturalSymbolPicker } from "./symbol-picker";
 
-type PanelTab = "materials" | "elements" | "roof" | "advisor" | "settings" | "versions" | "feedback" | "info";
+type PanelTab = "materials" | "customize" | "elements" | "roof" | "advisor" | "settings" | "versions" | "feedback" | "info";
 const VIEWS: { v: ViewPreset; label: string }[] = [
   { v: "perspective", label: "3D" }, { v: "front", label: "Front" }, { v: "back", label: "Rear" }, { v: "left", label: "Left" }, { v: "right", label: "Right" }, { v: "top", label: "Top" },
 ];
@@ -574,6 +576,10 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
     comparingBefore: boolean;
   } | null>(null);
   const [styleTransferOpen, setStyleTransferOpen] = useState(false);
+  const [zonePreviewDesign, setZonePreviewDesign] = useState<ElevationDesign | null>(null);
+  const [zoneScope, setZoneScope] = useState<"front" | "all">("front");
+  const [zoneUndoVersionId, setZoneUndoVersionId] = useState<string | null>(null);
+  const [mixOpen, setMixOpen] = useState(false);
   const [advisorFacing, setAdvisorFacing] = useState<FacingDirection>("East");
   const [advisorClimate, setAdvisorClimate] = useState<ClimateZone>("hot_humid");
   const [photorealOpen, setPhotorealOpen] = useState(false);
@@ -596,6 +602,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
       resetHistory(initial);
       setViewingVersion(null);
       setCopilotPreview(null);
+      setZonePreviewDesign(null);
       void api.comments.list(project.id, e.id).then(setComments).catch(() => {});
     }
   }, [currentVersionId, initial, resetHistory, project.id, e.id]);
@@ -612,11 +619,12 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
 
   const shownDesign = useMemo(() => {
     if (viewingVersion) return detail.versions.find((v) => v.id === viewingVersion)?.design ?? h.design;
+    if (zonePreviewDesign) return zonePreviewDesign;
     if (copilotPreview) {
       return copilotPreview.comparingBefore ? copilotPreview.baselineDesign : copilotPreview.proposal.proposed_design;
     }
     return h.design;
-  }, [viewingVersion, detail.versions, copilotPreview, h.design]);
+  }, [viewingVersion, detail.versions, zonePreviewDesign, copilotPreview, h.design]);
   const rafDesign = useRafThrottled(shownDesign);
   const problems = useMemo(() => checkDesign(g, h.design), [g, h.design]);
   const elementClearances = useMemo(
@@ -1547,6 +1555,7 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
 
   const panelTabs: { v: PanelTab; label: string; icon: typeof Palette }[] = [
     { v: "materials", label: "Materials", icon: Palette },
+    ...(canEdit ? [{ v: "customize" as const, label: "Customize", icon: Wand2 }] : []),
     ...(canEdit ? [{ v: "elements" as const, label: "Elements", icon: Box }] : []),
     ...(canEdit ? [{ v: "roof" as const, label: "Roof & Parapet", icon: Home }] : []),
     ...(canEdit ? [{ v: "advisor" as const, label: "Advisor", icon: Compass }] : []),
@@ -2499,6 +2508,41 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
                 ))}
               </div>
               <div ref={sideScrollRef} className="scroll-thin space-y-3 overflow-y-auto p-4 xl:max-h-[calc(100vh-11.5rem)]">
+            {tab === "customize" && canEdit && (
+              <CustomizeZonePanel
+                elevationId={e.id}
+                design={h.design}
+                materials={materials}
+                readOnly={readOnly}
+                facadeScope={zoneScope}
+                onFacadeScopeChange={setZoneScope}
+                canUndoApplied={Boolean(zoneUndoVersionId)}
+                isPreviewActive={Boolean(zonePreviewDesign)}
+                currentVersionId={currentVersionId}
+                onPreviewDesign={setZonePreviewDesign}
+                onAppliedVersion={(_saved, prevId) => {
+                  setZoneUndoVersionId(prevId);
+                  void reload();
+                  void siblings.reload();
+                }}
+                onUndo={async () => {
+                  if (!zoneUndoVersionId) return;
+                  try {
+                    await api.elevations.restore(e.id, zoneUndoVersionId);
+                    setZoneUndoVersionId(null);
+                    setZonePreviewDesign(null);
+                    toast.info("Reverted last zone change");
+                    void reload();
+                    void siblings.reload();
+                  } catch (err) {
+                    toast.error(errorMessage(err));
+                  }
+                }}
+                canMix={(siblings.data ?? []).filter((s) => s.id !== e.id && s.current_version?.design).length > 0}
+                onOpenMixer={() => setMixOpen(true)}
+              />
+            )}
+
             {tab === "materials" && (
               <>
                 <div className="flex items-center justify-between gap-2 rounded-lg bg-mist px-2.5 py-2 text-xs">
@@ -3301,6 +3345,23 @@ function WorkspaceInner({ detail, materials, reload }: { detail: ElevationDetail
           const fn = pendingDiscard?.onConfirm;
           setPendingDiscard(null);
           fn?.();
+        }}
+      />
+
+      <MixDesignModal
+        open={mixOpen}
+        onClose={() => setMixOpen(false)}
+        baseElevation={e}
+        baseDesign={h.design}
+        siblings={siblings.data ?? []}
+        geometry={g}
+        materials={materials}
+        onPreviewDesign={setZonePreviewDesign}
+        onSavedVersion={() => {
+          setZoneUndoVersionId(currentVersionId);
+          setZonePreviewDesign(null);
+          void reload();
+          void siblings.reload();
         }}
       />
     </div>

@@ -26,6 +26,7 @@ from app.models import (
     User,
 )
 from app.schemas.api import (
+    ApplyZoneIn,
     CopilotRequest,
     CopilotResponse,
     ElevationOut,
@@ -37,10 +38,13 @@ from app.schemas.api import (
     GenerateIn,
     JobOut,
     MessageOut,
+    MixDesignsIn,
+    MixDesignsOut,
     PhotorealRenderOut,
     PhotorealRenderRequest,
     StyleTransferRequest,
     StyleTransferResponse,
+    ZoneDefinitionOut,
 )
 from app.schemas.geometry import ElevationDesign
 from app.services import home_scene as home_scene_svc
@@ -66,6 +70,7 @@ from app.services.photoreal_renderer import (
 from app.services.storage import get_storage
 from app.services.style_transfer import StyleImageValidationError, run_style_transfer
 from app.services.usage import check_generation_quota
+from app.services.zones import apply_zone_option, find_zone_option, get_zone_catalog, mix_design_zones
 
 router = APIRouter(tags=["elevations"])
 
@@ -85,6 +90,45 @@ def styles(_: User = Depends(get_current_user)):
 @router.get("/elevations/ai-status")
 def ai_status(_: User = Depends(get_current_user)):
     return provider_status()
+
+
+@router.get("/elevations/zone-options", response_model=list[ZoneDefinitionOut])
+def zone_options(_: User = Depends(get_current_user)):
+    """Return every supported architectural zone with its curated Indian residential options."""
+    return get_zone_catalog()
+
+
+@router.post("/elevations/mix", response_model=MixDesignsOut, status_code=201)
+def mix_elevations(body: MixDesignsIn, user: User = Depends(require_designer), db: Session = Depends(get_db)):
+    """Mix selected zone elements and finishes from a donor concept into a base concept as a new version."""
+    base_e, project = load_elevation(db, body.base_id, user, edit=True)
+    donor_e, _ = load_elevation(db, body.donor_id, user)
+    if base_e.structure_version_id != donor_e.structure_version_id:
+        raise bad_request(
+            "Base and donor designs belong to different structure versions; select concepts built on the same structure version.",
+            code="structure_version_mismatch",
+        )
+    if not base_e.current_version or not donor_e.current_version:
+        raise bad_request("Both base and donor elevations must have a saved design version.", code="missing_design_version")
+    sv = db.get(StructureVersion, base_e.structure_version_id)
+    known = set(db.scalars(select(Material.code)).all())
+    try:
+        merged, dropped = mix_design_zones(
+            base_e.current_version.design,
+            donor_e.current_version.design,
+            sv.geometry,
+            list(body.zones),
+            facade=body.facade,
+            known_materials=known,
+        )
+    except ValueError as ex:
+        raise bad_request(str(ex), code="invalid_mix_request") from ex
+    except DesignViolation as ex:
+        raise bad_request(str(ex), code="structure_violation") from ex
+
+    summary = f"Mixed {', '.join(z.replace('_', ' ') for z in body.zones)} from “{donor_e.name}”"
+    out = _commit_new_version(db, base_e, project, sv, user, merged, summary[:500])
+    return {"version": out, "dropped": dropped}
 
 
 @router.post("/projects/{project_id}/elevations/generate", response_model=JobOut, status_code=202)
@@ -186,6 +230,49 @@ def _diff(old: dict, new: dict) -> dict:
     }
 
 
+def _commit_new_version(
+    db: Session,
+    e: Elevation,
+    project,
+    sv: StructureVersion,
+    user: User,
+    design: dict,
+    change_summary: str,
+    resolves_comment_id: str | None = None,
+) -> ElevationVersionOut:
+    """Persist an immutable ElevationVersion, record DesignChange/activity, and attach HomeScene."""
+    cur = e.current_version
+    n = (db.scalar(select(func.max(ElevationVersion.version_number)).where(ElevationVersion.elevation_id == e.id)) or 0) + 1
+    v = ElevationVersion(elevation_id=e.id, version_number=n, design=design, change_summary=change_summary, created_by=user.id)
+    db.add(v)
+    db.flush()
+    resolved = None
+    if resolves_comment_id:
+        c = db.get(Comment, resolves_comment_id)
+        if c and c.project_id == project.id and c.status == "open":
+            c.status, c.resolved_at = "resolved", utcnow()
+            resolved = c.id
+            notify(db, c.author_id, "modification_done", f"Your requested change to “{e.name}” was made",
+                   change_summary, link=f"/projects/{project.id}/elevations/{e.id}", project_id=project.id)
+    db.add(DesignChange(elevation_id=e.id, from_version_id=cur.id if cur else None, to_version_id=v.id, changed_by=user.id,
+                        summary=change_summary, diff=_diff(cur.design if cur else {}, design), resolves_comment_id=resolved))
+    e.current_version_id = v.id
+    if e.status in ("changes_requested", "rejected", "approved"):
+        # A new version needs a fresh customer decision.
+        e.status = "shared" if e.shared_at else "draft"
+    e.updated_at = utcnow()
+    if e.shared_at and project.customer and project.customer.user_id and project.shared_with_customer_at:
+        notify(db, project.customer.user_id, "design_updated", f"“{e.name}” was updated", change_summary,
+               link=f"/projects/{project.id}/elevations/{e.id}", project_id=project.id)
+    log_activity(db, user.id, "elevation.version_saved", "elevation", e.id, project_id=project.id,
+                 details={"version": n, "summary": change_summary})
+    db.commit()
+    inputs = list(db.scalars(select(BuildingInput).where(BuildingInput.project_id == project.id, BuildingInput.deleted_at.is_(None))).all())
+    out = version_out(v)
+    out.home_scene = home_scene_svc.build_home_scene(sv.geometry or {}, project=project, version=sv, inputs=inputs, design=design)
+    return out
+
+
 @router.post("/elevations/{elevation_id}/versions", response_model=ElevationVersionOut, status_code=201)
 def save_version(elevation_id: str, body: ElevationSaveIn, user: User = Depends(require_designer), db: Session = Depends(get_db)):
     e, project = load_elevation(db, elevation_id, user, edit=True)
@@ -199,36 +286,33 @@ def save_version(elevation_id: str, body: ElevationSaveIn, user: User = Depends(
                           details={"errors": [f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in ex.errors()][:20]}) from ex
     except DesignViolation as ex:
         raise bad_request(str(ex), code="structure_violation") from ex
-    cur = e.current_version
-    n = (db.scalar(select(func.max(ElevationVersion.version_number)).where(ElevationVersion.elevation_id == e.id)) or 0) + 1
-    v = ElevationVersion(elevation_id=e.id, version_number=n, design=design, change_summary=body.change_summary, created_by=user.id)
-    db.add(v)
-    db.flush()
-    resolved = None
-    if body.resolves_comment_id:
-        c = db.get(Comment, body.resolves_comment_id)
-        if c and c.project_id == project.id and c.status == "open":
-            c.status, c.resolved_at = "resolved", utcnow()
-            resolved = c.id
-            notify(db, c.author_id, "modification_done", f"Your requested change to “{e.name}” was made",
-                   body.change_summary, link=f"/projects/{project.id}/elevations/{e.id}", project_id=project.id)
-    db.add(DesignChange(elevation_id=e.id, from_version_id=cur.id if cur else None, to_version_id=v.id, changed_by=user.id,
-                        summary=body.change_summary, diff=_diff(cur.design if cur else {}, design), resolves_comment_id=resolved))
-    e.current_version_id = v.id
-    if e.status in ("changes_requested", "rejected", "approved"):
-        # A new version needs a fresh customer decision.
-        e.status = "shared" if e.shared_at else "draft"
-    e.updated_at = utcnow()
-    if e.shared_at and project.customer and project.customer.user_id and project.shared_with_customer_at:
-        notify(db, project.customer.user_id, "design_updated", f"“{e.name}” was updated", body.change_summary,
-               link=f"/projects/{project.id}/elevations/{e.id}", project_id=project.id)
-    log_activity(db, user.id, "elevation.version_saved", "elevation", e.id, project_id=project.id,
-                 details={"version": n, "summary": body.change_summary})
-    db.commit()
-    inputs = list(db.scalars(select(BuildingInput).where(BuildingInput.project_id == project.id, BuildingInput.deleted_at.is_(None))).all())
-    out = version_out(v)
-    out.home_scene = home_scene_svc.build_home_scene(sv.geometry or {}, project=project, version=sv, inputs=inputs, design=design)
-    return out
+    return _commit_new_version(db, e, project, sv, user, design, body.change_summary, body.resolves_comment_id)
+
+
+@router.post("/elevations/{elevation_id}/apply-zone", response_model=ElevationVersionOut, status_code=201)
+def apply_zone(elevation_id: str, body: ApplyZoneIn, user: User = Depends(require_designer), db: Session = Depends(get_db)):
+    """Apply a curated zone option and persist the result as a new immutable version."""
+    e, project = load_elevation(db, elevation_id, user, edit=True)
+    if not e.current_version:
+        raise bad_request("Elevation has no saved design version", code="missing_design_version")
+    sv = db.get(StructureVersion, e.structure_version_id)
+    known = set(db.scalars(select(Material.code)).all())
+    try:
+        opt = find_zone_option(body.zone, body.option_id)
+        updated = apply_zone_option(
+            e.current_version.design,
+            sv.geometry,
+            body.zone,
+            body.option_id,
+            facade=body.facade,
+            known_materials=known,
+        )
+    except ValueError as ex:
+        raise bad_request(str(ex), code="invalid_zone_option") from ex
+    except DesignViolation as ex:
+        raise bad_request(str(ex), code="structure_violation") from ex
+    summary = f"Applied {body.zone.replace('_', ' ')}: {opt['label']} ({body.facade})"
+    return _commit_new_version(db, e, project, sv, user, updated, summary[:500])
 
 
 @router.get("/elevations/{elevation_id}/home-scene")

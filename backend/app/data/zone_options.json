@@ -1,0 +1,504 @@
+{
+  "ground_floor": [
+    {
+      "id": "gf_kota_clean",
+      "label": "Kota Stone Plinth & Clean Plaster",
+      "description": "Durable grey Kota stone base with crisp ivory plaster and clean corner pilasters.",
+      "budget_tier": "low",
+      "preview_symbol": "pilaster",
+      "preview_swatch": "#7B8082",
+      "zones": {
+        "plinth": "stone_kota_grey",
+        "walls_primary": "paint_ivory"
+      },
+      "actions": [
+        { "kind": "pilasters", "material": "paint_cool_grey", "band": "ground" },
+        { "kind": "slab_band", "material": "stone_kota_grey", "band": "plinth" }
+      ]
+    },
+    {
+      "id": "gf_flame_granite_modern",
+      "label": "Flame Granite Plinth & Planter Bed",
+      "description": "Textured flame-finished granite skirt paired with built-in planters and warm wall sconces.",
+      "budget_tier": "medium",
+      "preview_symbol": "planter_box",
+      "preview_swatch": "#4B4E52",
+      "zones": {
+        "plinth": "stone_flame_granite"
+      },
+      "actions": [
+        { "kind": "ground_planter", "material": "stone_flame_granite" },
+        { "kind": "ground_green", "material": "stone_flame_granite" }
+      ]
+    },
+    {
+      "id": "gf_athangudi_veranda",
+      "label": "Athangudi Veranda & Granite Base",
+      "description": "Traditional Athangudi lower accent tiles balanced with flame-finished natural granite.",
+      "budget_tier": "medium",
+      "preview_symbol": "cladding_panel",
+      "preview_swatch": "#9E4D36",
+      "zones": {
+        "plinth": "stone_flame_granite"
+      },
+      "facade_zone_override": {
+        "walls_secondary": "tile_athangudi_veranda"
+      },
+      "actions": [
+        { "kind": "ground_cladding", "material": "tile_athangudi_veranda", "variant": "recessed" },
+        { "kind": "ground_planter", "material": "stone_sandstone_beige" }
+      ]
+    },
+    {
+      "id": "gf_kadappa_compound_villa",
+      "label": "Kadappa Base, Sliding Gate & Car Pergola",
+      "description": "Black Kadappa granite plinth with compound wall gate, outdoor AC louver screen, and parking pergola.",
+      "budget_tier": "high",
+      "preview_symbol": "compound_wall_gate",
+      "preview_swatch": "#24272B",
+      "zones": {
+        "plinth": "stone_kadappa_black"
+      },
+      "actions": [
+        { "kind": "compound_gate", "material": "stone_kadappa_black" },
+        { "kind": "parking_pergola", "material": "cladding_wpc_teak_fluted" },
+        { "kind": "ac_screen", "material": "metal_black_ms" }
+      ]
+    }
+  ],
+  "entrance": [
+    {
+      "id": "ent_minimal_canopy",
+      "label": "Sleek Entry Awning & Nameplate",
+      "description": "Clean powder-coated MS rain canopy above the main door with a brushed house nameplate.",
+      "budget_tier": "low",
+      "preview_symbol": "canopy",
+      "preview_swatch": "#2A2D32",
+      "zones": {
+        "door": "wood_teak"
+      },
+      "actions": [
+        { "kind": "entrance_canopy", "material": "metal_black_ms", "depth": 0.95, "variant": "single" },
+        { "kind": "nameplate", "material": "metal_ss_brushed" }
+      ]
+    },
+    {
+      "id": "ent_double_portal",
+      "label": "Projected Portal Frame & Warm Glow",
+      "description": "Deep architectural portal frame wrapping the foyer with dual-beam warm wall washers.",
+      "budget_tier": "medium",
+      "preview_symbol": "frame_box",
+      "preview_swatch": "#5C4033",
+      "zones": {
+        "door": "wood_walnut"
+      },
+      "actions": [
+        { "kind": "portal_entry", "material": "cladding_charcoal_ribbed", "depth": 0.68, "variant": "portal" },
+        { "kind": "wall_sconces", "material": "metal_bronze_anodised" }
+      ]
+    },
+    {
+      "id": "ent_chettinad_arch",
+      "label": "Chettinad Arched Surround & Pillar Lamps",
+      "description": "Heritage arched entry portal in warm sandstone/teak with traditional gate pillar lamps.",
+      "budget_tier": "high",
+      "preview_symbol": "arched_portal",
+      "preview_swatch": "#8B5A2B",
+      "zones": {
+        "door": "wood_teak"
+      },
+      "actions": [
+        { "kind": "arched_entry", "material": "stone_sandstone_beige", "depth": 0.42 },
+        { "kind": "pillar_lamp", "material": "metal_corten" },
+        { "kind": "nameplate", "material": "wood_teak" }
+      ]
+    },
+    {
+      "id": "ent_wpc_timber_porch",
+      "label": "Fluted WPC Canopy & Architectural Lights",
+      "description": "Wide warm fluted WPC teak porch canopy with backlit house plaque and exterior sconces.",
+      "budget_tier": "high",
+      "preview_symbol": "nameplate_plaque",
+      "preview_swatch": "#A06D3E",
+      "zones": {
+        "door": "cladding_wpc_teak_fluted"
+      },
+      "actions": [
+        { "kind": "entrance_canopy", "material": "cladding_wpc_teak_fluted", "depth": 1.2, "variant": "cantilevered" },
+        { "kind": "nameplate", "material": "metal_black_ms" },
+        { "kind": "exterior_light", "material": "metal_black_ms" }
+      ]
+    }
+  ],
+  "windows": [
+    {
+      "id": "win_clean_upvc",
+      "label": "Minimal White uPVC & Clear Glazing",
+      "description": "Crisp low-maintenance white uPVC window frames with bright clear glass.",
+      "budget_tier": "low",
+      "preview_symbol": "band",
+      "preview_swatch": "#F3F4F6",
+      "zones": {
+        "window_frames": "metal_upvc_white",
+        "glass": "glass_clear"
+      },
+      "actions": []
+    },
+    {
+      "id": "win_mangalore_chajja",
+      "label": "Sloped Mangalore Chajja & Bronze Frames",
+      "description": "Traditional sloped clay-tile monsoon hoods over bronze anodised tinted-glass windows.",
+      "budget_tier": "medium",
+      "preview_symbol": "sloped_chajja",
+      "preview_swatch": "#B25332",
+      "zones": {
+        "window_frames": "metal_bronze_anodised",
+        "glass": "glass_tinted_grey"
+      },
+      "actions": [
+        { "kind": "sloped_chajja", "material": "roof_terracotta_mangalore_tile", "depth": 0.62 }
+      ]
+    },
+    {
+      "id": "win_teak_fins",
+      "label": "Vertical WPC Teak Sun-Breaker Fins",
+      "description": "Angled vertical fluted teak fins cutting west afternoon glare across frosted tinted glazing.",
+      "budget_tier": "high",
+      "preview_symbol": "vertical_fins",
+      "preview_swatch": "#A06D3E",
+      "zones": {
+        "window_frames": "metal_black_ms",
+        "glass": "glass_tinted_frosted"
+      },
+      "actions": [
+        { "kind": "fins", "material": "cladding_wpc_teak_fluted", "rotation_deg": 18, "depth": 0.42 }
+      ]
+    },
+    {
+      "id": "win_horizontal_louvers",
+      "label": "Framed Louvers & Deep Box Surrounds",
+      "description": "Architectural dark box projections paired with framed horizontal shading louvers.",
+      "budget_tier": "high",
+      "preview_symbol": "horizontal_louvers",
+      "preview_swatch": "#2B2E33",
+      "zones": {
+        "window_frames": "metal_black_ms",
+        "glass": "glass_reflective_blue"
+      },
+      "actions": [
+        { "kind": "louvers", "material": "wood_teak_louvers_h", "depth": 0.34 },
+        { "kind": "window_frames", "material": "cladding_charcoal_ribbed", "depth": 0.48 }
+      ]
+    }
+  ],
+  "balcony": [
+    {
+      "id": "bal_ms_slatted",
+      "label": "Matte Black MS Slatted Railing",
+      "description": "Budget-friendly powder-coated steel balcony guardrails with crisp architectural spacing.",
+      "budget_tier": "low",
+      "preview_symbol": "band",
+      "preview_swatch": "#232528",
+      "zones": {
+        "railing": "metal_black_ms"
+      },
+      "balcony_style": "metal",
+      "terrace_railing_style": "metal",
+      "terrace_railing_material": "metal_black_ms",
+      "actions": []
+    },
+    {
+      "id": "bal_frosted_glass",
+      "label": "Tinted Frosted Glass & Balcony Greens",
+      "description": "Frameless toughened frosted glass balcony railing accented with lush built-in planter boxes.",
+      "budget_tier": "medium",
+      "preview_symbol": "balcony_planter_greens",
+      "preview_swatch": "#6FA0B8",
+      "zones": {
+        "railing": "glass_tinted_frosted"
+      },
+      "balcony_style": "glass",
+      "terrace_railing_style": "glass",
+      "terrace_railing_material": "glass_tinted_frosted",
+      "actions": [
+        { "kind": "balcony_greens", "material": "concrete_exposed" }
+      ]
+    },
+    {
+      "id": "bal_terracotta_jaali",
+      "label": "Breathable Terracotta Jaali Privacy Screen",
+      "description": "Perforated terracotta lattice balustrade filtering daylight while keeping upper balconies private.",
+      "budget_tier": "medium",
+      "preview_symbol": "jaali_screen",
+      "preview_swatch": "#B85D43",
+      "zones": {
+        "railing": "tile_terracotta_jaali"
+      },
+      "balcony_style": "jaali",
+      "terrace_railing_style": "jaali",
+      "terrace_railing_material": "tile_terracotta_jaali",
+      "actions": [
+        { "kind": "upper_jaali", "material": "tile_terracotta_jaali", "depth": 0.28 }
+      ]
+    },
+    {
+      "id": "bal_cnc_biophilic",
+      "label": "Backlit CNC Screen & Cascading Planters",
+      "description": "Laser-cut metallic CNC balcony privacy screen combined with terracotta planter greens.",
+      "budget_tier": "high",
+      "preview_symbol": "cnc_screen",
+      "preview_swatch": "#8D5B4C",
+      "zones": {
+        "railing": "metal_decorative_screen"
+      },
+      "balcony_style": "jaali",
+      "terrace_railing_style": "jaali",
+      "terrace_railing_material": "metal_decorative_screen",
+      "actions": [
+        { "kind": "upper_cnc", "material": "metal_corten", "depth": 0.26 },
+        { "kind": "balcony_greens", "material": "cladding_wpc_teak_fluted" }
+      ]
+    }
+  ],
+  "parapet": [
+    {
+      "id": "par_solid_coping",
+      "label": "Clean Solid Parapet & Charcoal Coping",
+      "description": "Classic straight plaster parapet topped with a neat weatherproof charcoal coping cap.",
+      "budget_tier": "low",
+      "preview_symbol": "cornice",
+      "preview_swatch": "#F4F1EA",
+      "zones": {
+        "parapet": "paint_warm_white"
+      },
+      "parapet_config": {
+        "style": "solid",
+        "height_m": 0.9,
+        "coping_cap": true,
+        "coping_material": "paint_charcoal"
+      },
+      "actions": []
+    },
+    {
+      "id": "par_louvered_crown",
+      "label": "Louvered Crest & Dark Coping Fascia",
+      "description": "Contemporary ventilated louvered parapet crest framing the terrace edge.",
+      "budget_tier": "medium",
+      "preview_symbol": "parapet_decor",
+      "preview_swatch": "#2B2E33",
+      "zones": {
+        "parapet": "paint_charcoal"
+      },
+      "parapet_config": {
+        "style": "louvered",
+        "height_m": 0.95,
+        "coping_cap": true,
+        "coping_material": "metal_black_ms"
+      },
+      "actions": [
+        { "kind": "parapet_decor", "material": "cladding_wpc_teak_fluted", "variant": "louvered", "height": 0.6 }
+      ]
+    },
+    {
+      "id": "par_glass_skydeck",
+      "label": "Sky-Deck Glass Rail & Cornice Band",
+      "description": "Open-terrace toughened glass parapet railing with brushed steel handrail and sleek cornice.",
+      "budget_tier": "high",
+      "preview_symbol": "cornice",
+      "preview_swatch": "#94B3C4",
+      "zones": {
+        "parapet": "paint_warm_white"
+      },
+      "parapet_config": {
+        "style": "glass_railing",
+        "height_m": 1.0,
+        "coping_cap": true,
+        "coping_material": "metal_ss_brushed",
+        "terrace_railing_style": "glass",
+        "terrace_railing_material": "glass_tinted_frosted"
+      },
+      "actions": [
+        { "kind": "cornice", "material": "paint_charcoal", "depth": 0.36 }
+      ]
+    },
+    {
+      "id": "par_stepped_pergola_line",
+      "label": "Stepped Monolith & Cantilever Cornice",
+      "description": "Dramatic asymmetrical stepped concrete parapet silhouette with deep crowning cornice overhang.",
+      "budget_tier": "high",
+      "preview_symbol": "parapet_decor",
+      "preview_swatch": "#7D7F82",
+      "zones": {
+        "parapet": "concrete_exposed"
+      },
+      "parapet_config": {
+        "style": "stepped",
+        "height_m": 1.15,
+        "coping_cap": true,
+        "coping_material": "stone_kadappa_black"
+      },
+      "actions": [
+        { "kind": "parapet_decor", "material": "concrete_exposed", "variant": "stepped", "height": 0.78 },
+        { "kind": "cornice", "material": "stone_kadappa_black", "depth": 0.45 }
+      ]
+    }
+  ],
+  "roof": [
+    {
+      "id": "roof_flat_cool",
+      "label": "Flat Terrace & Slate Fascia",
+      "description": "Heat-reflective flat roof terrace bordered by crisp charcoal fascia trim.",
+      "budget_tier": "low",
+      "preview_symbol": "cornice",
+      "preview_swatch": "#555B63",
+      "zones": {
+        "roof": "roof_slate_grey"
+      },
+      "roof_override": {
+        "profile": "flat",
+        "pitch_deg": 0,
+        "overhang_m": 0.3,
+        "roof_material": "roof_slate_grey",
+        "fascia_material": "paint_charcoal",
+        "ridge_trim": true
+      },
+      "actions": []
+    },
+    {
+      "id": "roof_mangalore_gable",
+      "label": "Sloped Mangalore Terracotta Gable",
+      "description": "Authentic Indian sloped gable roof clad in terracotta clay tiles with warm timber fascia.",
+      "budget_tier": "medium",
+      "preview_symbol": "sloped_chajja",
+      "preview_swatch": "#B25332",
+      "zones": {
+        "roof": "roof_terracotta_mangalore_tile"
+      },
+      "roof_override": {
+        "profile": "gable",
+        "pitch_deg": 24,
+        "overhang_m": 0.75,
+        "roof_material": "roof_terracotta_mangalore_tile",
+        "fascia_material": "wood_teak",
+        "soffit_material": "paint_warm_white",
+        "ridge_trim": true
+      },
+      "actions": []
+    },
+    {
+      "id": "roof_tropical_hip",
+      "label": "Kerala 4-Side Tropical Hip Roof",
+      "description": "Generous 0.9 m overhang hipped clay tile roof shading upper walls against monsoon rain.",
+      "budget_tier": "high",
+      "preview_symbol": "sloped_chajja",
+      "preview_swatch": "#9A472A",
+      "zones": {
+        "roof": "roof_clay_mangalore"
+      },
+      "roof_override": {
+        "profile": "hip",
+        "pitch_deg": 22,
+        "overhang_m": 0.9,
+        "roof_material": "roof_clay_mangalore",
+        "fascia_material": "wood_teak",
+        "soffit_material": "wood_teak",
+        "ridge_trim": true
+      },
+      "actions": []
+    },
+    {
+      "id": "roof_pergola_solar",
+      "label": "Timber Pergola, Solar Array & Tank Screen",
+      "description": "Modern flat terrace upgraded with a cantilevered pergola, solar panels, and louvered tank box.",
+      "budget_tier": "high",
+      "preview_symbol": "pergola",
+      "preview_swatch": "#1F2937",
+      "zones": {
+        "roof": "roof_metal_standing_seam"
+      },
+      "roof_override": {
+        "profile": "flat",
+        "pitch_deg": 0,
+        "overhang_m": 0.4,
+        "roof_material": "roof_metal_standing_seam",
+        "fascia_material": "metal_black_ms",
+        "ridge_trim": true
+      },
+      "actions": [
+        { "kind": "pergola", "material": "cladding_wpc_teak_fluted", "depth": 2.4 },
+        { "kind": "rooftop_solar", "material": "metal_black_ms" },
+        { "kind": "water_tank_screen", "material": "cladding_charcoal_ribbed" }
+      ]
+    }
+  ],
+  "columns": [
+    {
+      "id": "col_minimal_pilasters",
+      "label": "Crisp Corner Pilasters & Slab Bands",
+      "description": "Clean painted structural pilasters and horizontal floor-separation bands.",
+      "budget_tier": "low",
+      "preview_symbol": "pilaster",
+      "preview_swatch": "#D6CEBF",
+      "zones": {
+        "walls_secondary": "paint_sand",
+        "accent": "paint_charcoal",
+        "trim": "paint_charcoal"
+      },
+      "actions": [
+        { "kind": "pilasters", "material": "paint_charcoal", "band": "full" },
+        { "kind": "slab_band", "material": "paint_charcoal", "band": "floor" }
+      ]
+    },
+    {
+      "id": "col_sandstone_feature",
+      "label": "Ashlar Sandstone Bay & Stone Pilasters",
+      "description": "Hand-dressed ashlar stone bay cladding anchored by full-height corner stone pilasters.",
+      "budget_tier": "medium",
+      "preview_symbol": "corner_pilaster",
+      "preview_swatch": "#C9B38C",
+      "zones": {
+        "walls_secondary": "stone_cladding_ashlar",
+        "accent": "stone_sandstone_beige",
+        "trim": "metal_bronze_anodised"
+      },
+      "actions": [
+        { "kind": "facade_cladding", "material": "stone_cladding_ashlar", "variant": "layered" },
+        { "kind": "corner_pilasters", "material": "stone_sandstone_beige" }
+      ]
+    },
+    {
+      "id": "col_charcoal_wpc_piers",
+      "label": "Charcoal Ribbed Pier & Fluted WPC Bay",
+      "description": "Signature contrast of matte charcoal ribbed piers against warm vertical WPC teak cladding.",
+      "budget_tier": "high",
+      "preview_symbol": "feature_wall",
+      "preview_swatch": "#A06D3E",
+      "zones": {
+        "walls_secondary": "cladding_charcoal_ribbed",
+        "accent": "cladding_wpc_teak_fluted",
+        "trim": "metal_black_ms"
+      },
+      "actions": [
+        { "kind": "feature_wall", "material": "cladding_charcoal_ribbed", "variant": "ribbed", "depth": 0.36 },
+        { "kind": "facade_cladding", "material": "cladding_wpc_teak_fluted", "variant": "recessed" }
+      ]
+    },
+    {
+      "id": "col_brick_corten_loft",
+      "label": "Exposed Brick Pier & Green Vertical Strip",
+      "description": "Textured terracotta brick veneer feature pier paired with corten trim and living green wall.",
+      "budget_tier": "high",
+      "preview_symbol": "green_wall",
+      "preview_swatch": "#8D4635",
+      "zones": {
+        "walls_secondary": "cladding_brick_veneer",
+        "accent": "metal_corten",
+        "trim": "metal_black_ms"
+      },
+      "actions": [
+        { "kind": "feature_wall", "material": "cladding_brick_veneer", "variant": "ribbed", "depth": 0.34 },
+        { "kind": "green_wall", "material": "texture_rustic_plaster" }
+      ]
+    }
+  ]
+}
