@@ -198,3 +198,59 @@ def test_hf_segformer_pass2_integration_and_graceful_fallback(monkeypatch, tmp_p
     res_fb = analyze_photo(photo_path, facade="front", known_facade_width=10.0)
     assert res_fb["method"] == "opencv_photo_v6"
     assert res_fb["findings"]["analysis_engine"] == "opencv_photo_v6"
+
+
+def test_v7_detects_bright_glare_windows_and_filters_street_awnings(tmp_path: Path):
+    """Bright sky-reflecting windows are detected while wide horizontal street awnings (`h/w < 1.1`) are not labeled as doors."""
+    h, w = 640, 800
+    # Warm mid-dark terracotta wall so glare windows stand out brighter than the wall
+    img = np.full((h, w, 3), (235, 228, 218), dtype=np.uint8)
+    cv2.rectangle(img, (120, 80), (680, 560), (95, 108, 128), -1)
+    cv2.rectangle(img, (120, 80), (680, 560), (40, 40, 45), 3)
+
+    # Upper floor bright glare windows (much lighter than wall, framed)
+    for wx in (190, 470):
+        cv2.rectangle(img, (wx, 145), (wx + 115, 245), (235, 240, 246), -1)
+        cv2.rectangle(img, (wx, 145), (wx + 115, 245), (45, 50, 55), 3)
+
+    # Ground floor: wide horizontal street awning on left (h/w < 1.1) + tall door on right (h/w >= 1.45)
+    cv2.rectangle(img, (175, 445), (365, 540), (195, 200, 205), -1)
+    cv2.rectangle(img, (175, 445), (365, 540), (30, 30, 35), 3)
+    cv2.rectangle(img, (485, 365), (565, 545), (35, 28, 24), -1)
+    cv2.rectangle(img, (485, 365), (565, 545), (15, 15, 18), 3)
+
+    p = tmp_path / "glare_and_awning.png"
+    cv2.imencode(".png", img)[1].tofile(str(p))
+
+    res = analyze_photo(p, facade="front", known_facade_width=10.0)
+    assert res["findings"]["detector_version"] == "opencv_photo_v7"
+    openings = res["findings"]["openings"]
+    wins = [o for o in openings if o["type"] == "window"]
+    doors = [o for o in openings if o["type"] == "door"]
+    assert len(wins) >= 2
+    assert len(doors) == 1
+    assert doors[0]["x_frac"] > 0.5  # Right-side tall portal is the only door, never left horizontal awning
+
+
+def test_local_facade_seg_backend_falls_back_cleanly_when_ml_packages_absent(monkeypatch, tmp_path: Path):
+    """FACADE_SEG_BACKEND='local' must fall back seamlessly to OpenCV if transformers/torch are not installed."""
+    import builtins
+
+    from app.services.analysis import photo as photo_mod
+
+    photo_path = _make_synthetic_facade_photo(tmp_path / "local_fallback.png")
+    real_import = builtins.__import__
+
+    def _missing_ml(name, *args, **kwargs):
+        if name in ("transformers", "torch") or name.startswith(("transformers.", "torch.")):
+            raise ImportError(f"Simulated missing optional ML package: {name}")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(photo_mod.get_settings(), "facade_seg_backend", "local")
+    monkeypatch.setattr(photo_mod.get_settings(), "hf_token", "")
+    monkeypatch.setattr(builtins, "__import__", _missing_ml)
+
+    res = analyze_photo(photo_path, facade="front", known_facade_width=10.0)
+    assert res["method"] == "opencv_photo_v6"
+    assert res["findings"]["detector_version"] == "opencv_photo_v7"
+    assert len(res["findings"]["openings"]) >= 3

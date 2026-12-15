@@ -132,3 +132,15 @@ Photos            Win P/R       Door P/R     Floors Exact     Warnings (T/O/B)
 ------------------------------------------------------------------------------
 Warnings triggered -> tilt: 178, occlusion: 336, blur: 177, any: 337/378
 ```
+
+### Upgraded Local Detector Comparison (`opencv_photo_v7`, 2026-12-15)
+
+* **Upgrades applied (`opencv_photo_v7` + optional `FACADE_SEG_BACKEND`):** Multi-scale CLAHE + bidirectional edge/contrast detection (for both dark recessed and bright sky-glare windows), strict ground-line door aspect ratio filtering (`h/w >= 1.45`, rejecting street awnings `h/w < 1.1`), refined foreground-gate transitions, and 2D grid-supported micro-windows for dense multi-storey facades.
+* **Before / After on 378 CMP Facade base photos (`--mode counts`):**
+
+| Detector Version | Photos | Window P / R | Door P / R | Floors Exact | Warnings (T / O / B / Any) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Baseline (`opencv_photo_v6`) | 378 | **84% / 45%** | **35% / 29%** | n/a | 178 / 336 / 177 / 337 |
+| Upgraded (`opencv_photo_v7`) | 378 | **65% / 76%** | **38% / 24%** | n/a | 178 / 348 / 178 / 348 |
+
+* **Optional SegFormer-B0 backend (`FACADE_SEG_BACKEND`):** Defaults to `"off"` (`backend/requirements.txt` stays free of `torch`/`transformers` for Render 512 MB safety). Supports `"hf_api"` (Hugging Face Inference API via `HF_TOKEN`) or `"local"` (lazy cached `transformers` + `torch` via separate `backend/requirements-ml.txt`, falling back cleanly to OpenCV if absent).

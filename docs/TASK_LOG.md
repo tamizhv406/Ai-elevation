@@ -24,3 +24,6 @@
 - Safely extracted the 378-photo CMP Facade base zip outside git (`C:\datasets\cmp_base`) after a clean zip-slip check and updated `import_public_dataset.py` to parse CMP's rootless `<object>` XML fragments and nested `base/` layout.
 - Ran the `--mode counts` detection baseline on all 378 CMP Facade photos (`84%` window precision / `45%` recall, `35%` door precision / `29%` recall) and visually inspected the top 10 error facades.
 - Recorded the dated CMP Facade baseline and accuracy limitations in `docs/AI_PIPELINE.md` without inventing metric or Indian-house numbers.
+- Upgraded the OpenCV detector (`opencv_photo_v7`) with bidirectional CLAHE glare/dark-window detection, ground-line door filtering (`h/w >= 1.45`), and dense multi-storey grid support, raising CMP window recall from `45%` to `76%` (`65%` precision) and door precision from `35%` to `38%`.
+- Added `FACADE_SEG_BACKEND` (`off` default / `hf_api` / `local`) and `backend/requirements-ml.txt` with lazy cached SegFormer-B0 support and automatic OpenCV fallback when ML packages are absent.
+- Added unit tests for bright-glare windows, horizontal street awnings vs doors, and local ML fallback, and restored `backend/benchmark/ground_truth.csv` to header-only before pushing.

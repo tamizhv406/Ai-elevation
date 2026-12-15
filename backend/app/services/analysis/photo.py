@@ -189,7 +189,7 @@ def _foreground_occlusion_mask(img: np.ndarray, gray: np.ndarray) -> tuple[np.nd
         # Gate grilles & compound railings show dense vertical bars + high local edge crossings near bottom strip
         split_t = (float(bottom_gray.mean()) + float(bottom_gray.min())) * 0.52
         col_transitions = np.abs(np.diff((bottom_gray > split_t).astype(np.int8), axis=1)).mean(axis=1)
-        dense_gate_rows = np.where((col_transitions > 0.05) & (edge_row_density > 0.07) & (vert_row_strength > 11.0))[0]
+        dense_gate_rows = np.where((col_transitions > 0.085) & (edge_row_density > 0.09) & (vert_row_strength > 14.0))[0]
         if len(dense_gate_rows) >= max(5, int((h - band_top) * 0.2)):
             gate_start = band_top + int(dense_gate_rows.min())
             if gate_start > int(h * 0.72):
@@ -243,56 +243,156 @@ def _isolate_facade_roi(img: np.ndarray, gray: np.ndarray) -> tuple[tuple[int, i
     return (x0, y0, x1, y1), occlusion_mask, foliage_ratio, occl_warnings
 
 
+def _filter_grid_supported_micro_boxes(
+    boxes: list[tuple[int, int, int, int]],
+    min_regular_area: float,
+) -> list[tuple[int, int, int, int]]:
+    """Keep micro-scale boxes (< min_regular_area) only when aligned on regular 2D horizontal+vertical facade grids."""
+    if not boxes:
+        return []
+    kept: list[tuple[int, int, int, int]] = []
+    for i, (x, y, bw, bh) in enumerate(boxes):
+        if bw * bh >= min_regular_area:
+            kept.append((x, y, bw, bh))
+            continue
+        cy = y + bh * 0.5
+        cx = x + bw * 0.5
+        same_row = 0
+        same_col = 0
+        for j, (ox, oy, obw, obh) in enumerate(boxes):
+            if i == j:
+                continue
+            if max(bh, obh) > min(bh, obh) * 1.6 or max(bw, obw) > min(bw, obw) * 1.6:
+                continue
+            if abs((oy + obh * 0.5) - cy) <= max(5.0, bh * 0.30):
+                same_row += 1
+            if abs((ox + obw * 0.5) - cx) <= max(5.0, bw * 0.30):
+                same_col += 1
+        if same_row >= 2 and same_col >= 1:
+            kept.append((x, y, bw, bh))
+    return kept
+
+
 def detect_rectangles(
     img: np.ndarray,
     roi: tuple[int, int, int, int] | None = None,
     green_mask: np.ndarray | None = None,
 ) -> list[tuple[int, int, int, int]]:
+    """Detect facade opening candidates using multi-scale CLAHE, bidirectional contrast, and tight edge passes."""
     h, w = img.shape[:2]
     x_min, y_min, x_max, y_max = roi or (0, 0, w, h)
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    gray = cv2.bilateralFilter(gray, 5, 35, 35)
-    gray = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8)).apply(gray)
-    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+    raw_gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    gray_bilat = cv2.bilateralFilter(raw_gray, 5, 35, 35)
+    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8)).apply(gray_bilat)
+    blurred_std = cv2.GaussianBlur(clahe, (5, 5), 0)
+    blurred_fine = cv2.GaussianBlur(clahe, (3, 3), 0)
 
     cands: list[tuple[int, int, int, int]] = []
     area_img = h * w
-    for low_t, high_t in ((40, 125), (65, 170)):
-        edges = cv2.Canny(blurred, low_t, high_t)
-        edges = cv2.dilate(edges, np.ones((3, 3), np.uint8), iterations=1)
+    min_regular_area = 0.00060 * area_img
+    min_micro_area = max(110.0, 0.00030 * area_img)
+
+    def _collect_contour(c) -> None:
+        peri = cv2.arcLength(c, True)
+        if peri < 20:
+            return
+        approx = cv2.approxPolyDP(c, 0.032 * peri, True)
+        if len(approx) != 4 or not cv2.isContourConvex(approx):
+            return
+        x, y, bw, bh = cv2.boundingRect(approx)
+        if bw < 9 or bh < 11:
+            return
+        cx, cy = x + bw * 0.5, y + bh * 0.5
+        if not (x_min <= cx <= x_max and y_min <= cy <= y_max):
+            return
+        area = bw * bh
+        if not (min_micro_area <= area <= 0.16 * area_img):
+            return
+        ar = bh / max(1, bw)
+        if not (0.22 <= ar <= 5.5):
+            return
+        if cv2.contourArea(approx) / max(1, area) < 0.72:
+            return
+        if green_mask is not None:
+            patch = green_mask[max(0, y):min(h, y + bh), max(0, x):min(w, x + bw)]
+            if patch.size and (np.count_nonzero(patch) / float(patch.size)) > 0.42:
+                return
+        cands.append((x, y, bw, bh))
+
+    # Pass 1: standard & tight-frame Canny passes (zero-dilate pass keeps tight multi-storey columns separate)
+    for src_img, low_t, high_t, do_dilate in (
+        (blurred_std, 40, 125, True),
+        (blurred_std, 65, 170, True),
+        (blurred_fine, 38, 115, False),
+    ):
+        edges = cv2.Canny(src_img, low_t, high_t)
+        if do_dilate:
+            edges = cv2.dilate(edges, np.ones((3, 3), np.uint8), iterations=1)
         contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
         for c in contours:
-            peri = cv2.arcLength(c, True)
-            approx = cv2.approxPolyDP(c, 0.032 * peri, True)
-            if len(approx) != 4 or not cv2.isContourConvex(approx):
+            _collect_contour(c)
+
+    # Pass 2 (v7): bidirectional local contrast (catches both dark recessed AND bright sky-glare windows)
+    sigma_bg = max(11.0, min(h, w) * 0.032)
+    local_bg = cv2.GaussianBlur(clahe, (0, 0), sigmaX=sigma_bg, sigmaY=sigma_bg)
+    dark_diff = cv2.subtract(local_bg, clahe)
+    bright_diff = cv2.subtract(clahe, local_bg)
+    grad_mag = cv2.magnitude(
+        cv2.Sobel(clahe, cv2.CV_32F, 1, 0, ksize=3),
+        cv2.Sobel(clahe, cv2.CV_32F, 0, 1, ksize=3),
+    )
+
+    for diff_map in (dark_diff, bright_diff):
+        thresh_val = max(24.0, float(diff_map.mean() + 1.35 * diff_map.std()))
+        _, mask = cv2.threshold(diff_map, thresh_val, 255, cv2.THRESH_BINARY)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        for c in contours:
+            x, y, bw, bh = cv2.boundingRect(c)
+            if bw < 11 or bh < 13:
                 continue
-            x, y, bw, bh = cv2.boundingRect(approx)
+            area = bw * bh
+            if not (min_micro_area <= area <= 0.14 * area_img):
+                continue
+            ar = bh / max(1, bw)
+            if not (0.32 <= ar <= 4.0):
+                continue
+            if cv2.contourArea(c) / max(1, area) < 0.72:
+                continue
             cx, cy = x + bw * 0.5, y + bh * 0.5
             if not (x_min <= cx <= x_max and y_min <= cy <= y_max):
                 continue
-            area = bw * bh
-            if not (0.0010 * area_img <= area <= 0.16 * area_img):
-                continue
-            ar = bh / max(1, bw)
-            if not (0.18 <= ar <= 6.5):
-                continue
-            fill = cv2.contourArea(approx) / max(1, area)
-            if fill < 0.70:
-                continue
             if green_mask is not None:
-                patch = green_mask[max(0, y):min(h, y + bh), max(0, x):min(w, x + bw)]
-                if patch.size and (np.count_nonzero(patch) / float(patch.size)) > 0.42:
+                gpatch = green_mask[max(0, y):min(h, y + bh), max(0, x):min(w, x + bw)]
+                if gpatch.size and (np.count_nonzero(gpatch) / float(gpatch.size)) > 0.42:
                     continue
+            # Require crisp 4-sided frame gradient + interior intensity contrast so stone texture blobs are rejected
+            y0p, y1p = max(0, y - 1), min(h, y + bh + 1)
+            x0p, x1p = max(0, x - 1), min(w, x + bw + 1)
+            border_mean = float(
+                np.mean(
+                    [
+                        float(grad_mag[y0p:min(h, y + 3), x0p:x1p].mean()),
+                        float(grad_mag[max(0, y + bh - 3):y1p, x0p:x1p].mean()),
+                        float(grad_mag[y0p:y1p, x0p:min(w, x + 3)].mean()),
+                        float(grad_mag[y0p:y1p, max(0, x + bw - 3):x1p].mean()),
+                    ]
+                )
+            )
+            if border_mean < 24.0:
+                continue
+            if float(diff_map[y:y + bh, x:x + bw].mean()) < 16.0:
+                continue
             cands.append((x, y, bw, bh))
 
-    # Non-maximum suppression: drop near-duplicates and outer container boxes
+    # Non-maximum suppression: keep sharpest compact boxes first, then validate dense micro-grid boxes
     cands.sort(key=lambda r: r[2] * r[3])
     kept: list[tuple[int, int, int, int]] = []
     for r in cands:
         if any(_iou(r, k) > 0.45 or _contains(r, k) for k in kept):
             continue
         kept.append(r)
-    return kept
+    return _filter_grid_supported_micro_boxes(kept, min_regular_area=min_regular_area)
 
 
 def _bands(rects, tol: float) -> list[list[tuple[int, int, int, int]]]:
@@ -728,14 +828,114 @@ def _infer_occluded_bay_openings(
     return inferred
 
 
+_LOCAL_SEG_PIPELINE_CACHE: dict[str, tuple[object, object] | None] = {}
+
+
+def _contours_from_seg_mask(
+    mask_arr: np.ndarray,
+    *,
+    btype: str,
+    score: float,
+    rx0: int,
+    ry0: int,
+    crop_area: float,
+) -> list[dict]:
+    contours, _ = cv2.findContours((mask_arr > 127).astype(np.uint8) * 255, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    boxes: list[dict] = []
+    for c in contours:
+        bx, by, bw, bh = cv2.boundingRect(c)
+        if bw * bh < 0.0005 * crop_area or bw < 8 or bh < 10:
+            continue
+        boxes.append({
+            "rect": (rx0 + bx, ry0 + by, bw, bh),
+            "type": btype,
+            "confidence": round(min(0.55, max(0.35, score * 0.65)), 2),
+        })
+    return boxes
+
+
+def _run_local_segformer_pass2(
+    img: np.ndarray,
+    roi_box: tuple[int, int, int, int],
+    *,
+    model_id: str,
+) -> tuple[list[dict], bool]:
+    """Optional local SegFormer-B0 inference when `FACADE_SEG_BACKEND=local` and ML packages are installed."""
+    try:
+        import torch
+        from PIL import Image
+        from transformers import AutoImageProcessor, SegformerForSemanticSegmentation
+    except Exception as exc:
+        logger.debug("Local SegFormer Pass 2 unavailable (optional ML packages missing): %s", exc)
+        return [], False
+
+    rx0, ry0, rx1, ry1 = roi_box
+    crop = img[max(0, ry0):max(1, ry1), max(0, rx0):max(1, rx1)]
+    if crop.size == 0 or crop.shape[0] < 24 or crop.shape[1] < 24:
+        return [], False
+
+    try:
+        cached = _LOCAL_SEG_PIPELINE_CACHE.get(model_id)
+        if cached is None:
+            if model_id in _LOCAL_SEG_PIPELINE_CACHE:
+                return [], False
+            processor = AutoImageProcessor.from_pretrained(model_id)
+            model = SegformerForSemanticSegmentation.from_pretrained(model_id)
+            model.eval()
+            _LOCAL_SEG_PIPELINE_CACHE[model_id] = (processor, model)
+        else:
+            processor, model = cached
+
+        rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
+        pil_img = Image.fromarray(rgb)
+        inputs = processor(images=pil_img, return_tensors="pt")
+        with torch.no_grad():
+            logits = model(**inputs).logits
+        ch, cw = crop.shape[:2]
+        upsampled = torch.nn.functional.interpolate(logits, size=(ch, cw), mode="bilinear", align_corners=False)
+        pred_ids = upsampled.argmax(dim=1)[0].cpu().numpy()
+        id2label = getattr(model.config, "id2label", {}) or {}
+        crop_area = float(max(1, ch * cw))
+        out_boxes: list[dict] = []
+        for cls_id, lbl in id2label.items():
+            raw_lbl = str(lbl).lower()
+            if "window" in raw_lbl:
+                btype = "window"
+            elif "door" in raw_lbl or "shop" in raw_lbl:
+                btype = "door"
+            elif "balcon" in raw_lbl:
+                btype = "balcony"
+            else:
+                continue
+            cls_mask = (pred_ids == int(cls_id)).astype(np.uint8) * 255
+            out_boxes.extend(
+                _contours_from_seg_mask(cls_mask, btype=btype, score=0.72, rx0=rx0, ry0=ry0, crop_area=crop_area)
+            )
+        return out_boxes, True
+    except Exception as exc:
+        _LOCAL_SEG_PIPELINE_CACHE.setdefault(model_id, None)
+        logger.debug("Local SegFormer Pass 2 fallback triggered: %s", exc)
+        return [], False
+
+
 def _run_hf_segformer_pass2(
     img: np.ndarray,
     roi_box: tuple[int, int, int, int],
 ) -> tuple[list[dict], bool]:
-    """Optional Pass 2 Hugging Face Inference API call (Marco333/segformer-b0-facade-cmp) on rectified facade crop."""
+    """Optional Pass 2 SegFormer-B0 segmentation (`local`, `hf_api`, or `off`) on rectified facade crop."""
     cfg = get_settings()
+    seg_backend = (getattr(cfg, "facade_seg_backend", "off") or "off").strip().lower()
     token = (cfg.hf_token or "").strip()
     model = (cfg.hf_facade_model or "").strip()
+    if seg_backend == "local" and model:
+        local_boxes, local_ok = _run_local_segformer_pass2(img, roi_box, model_id=model)
+        if local_ok:
+            return local_boxes, True
+        if not token:
+            return [], False
+    elif seg_backend == "off" and not token:
+        return [], False
+
     if not token or not model:
         return [], False
     rx0, ry0, rx1, ry1 = roi_box
@@ -856,6 +1056,36 @@ def rerender_overlay_from_file(path: Path, facade_fracs: tuple[float, float, flo
     render_overlay_boxes_png(img, facade_box=(fx0, fy0, fx1, fy1), overlay_boxes=overlay_boxes, overlay_out=overlay_out)
 
 
+def _is_ground_door_rect(
+    rect: tuple[int, int, int, int],
+    *,
+    fl: int,
+    bottom_y: int,
+    roi_y0: int,
+    roi_h: int,
+    med_h: float,
+    ground_win_med_h: float | None,
+    ground_win_med_bot: float | None,
+    total_floors: int,
+) -> bool:
+    """Classify ground-band exterior doors (`h/w >= 1.45`) while rejecting wide street awnings (`h/w < 1.1`) and raised sill windows."""
+    if fl != 0:
+        return False
+    _x, y, bw, bh = rect
+    ar = bh / max(1, bw)
+    # Explicit geometric guard: doors are vertical portals (`h/w >= 1.45`), never wide horizontal awnings (`< 1.1`)
+    if ar < 1.45:
+        return False
+    if (y + bh) < bottom_y - 0.16 * med_h:
+        return False
+    if total_floors >= 3 and (y + bh) < roi_y0 + roi_h * 0.72:
+        return False
+    if ground_win_med_h is not None and ground_win_med_bot is not None:
+        if bh < ground_win_med_h * 1.10 and (y + bh) <= ground_win_med_bot + 0.10 * med_h:
+            return False
+    return True
+
+
 def analyze_photo(
     path: Path,
     *,
@@ -911,6 +1141,7 @@ def analyze_photo(
         "facade": facade,
         "target_facade": norm_facade,
         "analysis_engine": engine_name,
+        "detector_version": "opencv_photo_v7",
         "line_grid": line_grid_stats,
         "rectangles_detected": len(rects),
         "perspective_corrected": perspective_corrected,
@@ -988,17 +1219,29 @@ def analyze_photo(
         "note": "Estimated from multi-floor opening & cornice bands in the photograph",
     }
 
+    bottom_y = max(r[1] + r[3] for r in rects)
+    roi_h = max(1, roi_box[3] - roi_box[1])
+    ground_wins = [r for r in (bands[0] if bands else []) if (r[3] / max(1, r[2])) < 1.45]
+    ground_win_med_h: float | None = float(np.median([r[3] for r in ground_wins])) if ground_wins else None
+    ground_win_med_bot: float | None = float(np.median([r[1] + r[3] for r in ground_wins])) if ground_wins else None
+
     px_per_m = None
     first_door_rect: tuple[int, int, int, int] | None = None
-    for fl, band in enumerate(bands):
-        for rect in sorted(band):
-            rx, ry, rbw, rbh = rect
-            touches_p = (ry + rbh) >= max(r[1] + r[3] for r in rects) - 0.18 * med_h
-            if fl == 0 and touches_p and (rbh / max(1, rbw)) >= 1.45:
+    if bands:
+        for rect in sorted(bands[0]):
+            if _is_ground_door_rect(
+                rect,
+                fl=0,
+                bottom_y=bottom_y,
+                roi_y0=roi_box[1],
+                roi_h=roi_h,
+                med_h=med_h,
+                ground_win_med_h=ground_win_med_h,
+                ground_win_med_bot=ground_win_med_bot,
+                total_floors=floor_count,
+            ):
                 first_door_rect = rect
                 break
-        if first_door_rect is not None:
-            break
 
     if isinstance(scale_reference, dict):
         coerced_ref: ScaleReference | None = ScaleReference(
@@ -1065,8 +1308,17 @@ def analyze_photo(
 
     for fl, (x, y, bw, bh), is_occ, occ_conf in band_entries:
         ar = bh / max(1, bw)
-        touches_plinth = (y + bh) >= bottom_y - 0.18 * med_h
-        is_door = fl == 0 and touches_plinth and ar >= 1.45
+        is_door = _is_ground_door_rect(
+            (x, y, bw, bh),
+            fl=fl,
+            bottom_y=bottom_y,
+            roi_y0=roi_box[1],
+            roi_h=roi_h,
+            med_h=med_h,
+            ground_win_med_h=ground_win_med_h,
+            ground_win_med_bot=ground_win_med_bot,
+            total_floors=floor_count,
+        )
         patch = gray_full[max(0, y):min(h, y + bh), max(0, x):min(w, x + bw)]
         patch_luma = float(np.median(patch)) if patch.size else facade_med_luma
         # Wide horizontal shadowed upper balcony cavities (much wider than standard windows) classify as balcony

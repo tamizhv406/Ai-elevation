@@ -77,7 +77,8 @@ class Settings(BaseSettings):
     stability_api_key: str | None = None
     stability_api_url: str = "https://api.stability.ai/v2beta/stable-image/control/structure"
 
-    # Optional Hugging Face Inference API facade segmentation (2-pass SegFormer-B0 on rectified crop)
+    # Optional facade segmentation backend: "off" (default, Render 512 MB safe), "hf_api", or "local"
+    facade_seg_backend: Literal["off", "hf_api", "local"] = "off"
     hf_token: str = ""
     hf_facade_model: str = "Marco333/segformer-b0-facade-cmp"
 
